@@ -23,6 +23,23 @@ import {
 
 const routes = [
   {
+    path: '/saleOffering',
+    component: () => import('../views/saleOffering/Layout.vue'),
+    meta: { saleOfferingAccess: true },
+    children: [
+      {
+        path: '',
+        name: 'saleOffering',
+        component: () => import('../views/saleOffering/index.vue'),
+      },
+      {
+        path: 'detail',
+        name: 'saleOfferingDetail',
+        component: () => import('../views/saleOffering/detail.vue'),
+      },
+    ],
+  },
+  {
     path: '/roleSelect',
     name: 'roleSelect',
     component: RoleSelect
@@ -313,6 +330,11 @@ function afterEachGuard(to, from) {
 }
 
 async function roleAccessGuard(to) {
+  // Offer 布局负责权限准入，初始化失败时不能走角色选择页的重定向分支。
+  if (to.meta.saleOfferingAccess) {
+    return true;
+  }
+
   const requiredRole = getRouteRole(to.path)
 
   if (requiredRole === undefined) {

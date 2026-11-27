@@ -31,6 +31,8 @@ export const ROLE_ROUTE_CONFIG = {
     paths: [
       '/saleHome',
       '/saleDetail',
+      '/saleOffering',
+      '/saleOffering/detail',
     ],
   },
 };
