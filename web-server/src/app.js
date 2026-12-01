@@ -1,0 +1,96 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import compression from 'compression';
+import { checkEntries } from './config.js';
+import { queryLogs } from './log-query.js';
+
+export function createApp(config, logger, state) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('query parser', 'simple');
+  app.use((request, response, next) => {
+    request.requestId = randomUUID();
+    response.setHeader('X-Request-ID', request.requestId);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    if (request.path.startsWith('/admin/')) {
+      response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    }
+    const started = process.hrtime.bigint();
+    if (!request.path.startsWith('/admin/') && !['/healthz', '/readyz'].includes(request.path)) {
+      response.once('finish', () => {
+        logger.access.info({
+          requestId: request.requestId,
+          method: request.method,
+          path: request.path.slice(0, 2048),
+          status: response.statusCode,
+          durationMs: Number(process.hrtime.bigint() - started) / 1e6
+        });
+      });
+    }
+    next();
+  });
+  app.use(compression());
+  app.get('/healthz', (request, response) => {
+    response.set('Cache-Control', 'no-store').json({ status: 'ok' });
+  });
+  app.get('/readyz', async (request, response) => {
+    response.set('Cache-Control', 'no-store');
+    if (!state.ready) {
+      response.status(503).json({ status: 'not-ready' });
+      return;
+    }
+    try {
+      await checkEntries(config);
+      response.json({ status: 'ready' });
+    } catch {
+      response.status(503).json({ status: 'not-ready' });
+    }
+  });
+  app.get('/admin/api/logs', async (request, response) => {
+    response.set('Cache-Control', 'no-store').json(await queryLogs(config.logDirectory, request.query));
+  });
+  app.use('/admin/logs', express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
+    dotfiles: 'deny',
+    setHeaders: (response) => response.setHeader('Cache-Control', 'no-store')
+  }));
+  for (const project of config.projects) {
+    app.use(project.prefix.slice(0, -1), express.static(project.directory, {
+      dotfiles: 'deny',
+      setHeaders: (response, filename) => {
+        const basename = path.basename(filename);
+        // 仅对包含构建时间戳或哈希的资源开启不可变缓存。
+        const versioned = /[.-](?:\d{13}|[a-z\d_-]{8,64})\./i.test(basename);
+        let cache = 'no-cache';
+        if (path.extname(filename) !== '.html' && versioned) {
+          cache = 'public, max-age=31536000, immutable';
+        }
+        response.setHeader('Cache-Control', cache);
+      }
+    }));
+  }
+  app.use((request, response) => {
+    response.status(404).set('Cache-Control', 'no-store').json({ error: 'Not found' });
+  });
+  app.use((error, request, response, next) => {
+    if (response.headersSent) {
+      next(error);
+      return;
+    }
+    let status = 500;
+    if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+      status = error.status;
+    }
+    if (status === 500) {
+      logger.application.error({ message: error.message, stack: error.stack, requestId: request.requestId });
+    }
+    let message = 'Internal server error';
+    if (status < 500) {
+      message = error.message;
+    }
+    response.status(status).set('Cache-Control', 'no-store').json({ error: message, requestId: request.requestId });
+  });
+  return app;
+}

@@ -4,6 +4,7 @@ packages:
   - ioc
   - operation-map
   - cost-operation
+  - web-server
 allowBuilds:
   core-js: false
   cwebp-bin: false

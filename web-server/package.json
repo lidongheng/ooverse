@@ -1,0 +1,23 @@
+{
+  "name": "@ooverse/web-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "18.x || 22.x" },
+  "scripts": {
+    "start": "node src/server.js --config config/local.js",
+    "start:production": "node src/server.js --config config/production.js",
+    "check:production": "node src/server.js --config config/production.js --check",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+  },
+  "dependencies": {
+    "compression": "1.8.2",
+    "express": "5.3.0",
+    "log4js": "6.9.1",
+    "pm2": "7.1.2"
+  },
+  "devDependencies": {
+    "jest": "27.5.1",
+    "supertest": "7.3.2"
+  }
+}
