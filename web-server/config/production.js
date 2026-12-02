@@ -1,19 +1,15 @@
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { projects, settings } from './projects.js';
-
-// 部署脚本必须传入绝对目录，禁止随工作目录改变静态资源和日志的位置。
-for (const name of ['WEB_SERVER_ASSET_ROOT', 'WEB_SERVER_LOG_DIRECTORY']) {
-  if (!process.env[name] || !path.isAbsolute(process.env[name])) {
-    throw new Error(`${name} must be an absolute path`);
-  }
-}
 
 export default {
   ...settings,
-  logDirectory: process.env.WEB_SERVER_LOG_DIRECTORY,
+  // 同时支持网关保留 /pathA 和转发时移除 /pathA 的两种方式。
+  mountPaths: ['/pathA', '/'],
+  // 宿主机固定解压到 部署根目录/ooverse，日志保存在部署根目录中。
+  logDirectory: fileURLToPath(new URL('../../../logs/', import.meta.url)),
   projects: projects.map((project) => ({
     ...project,
-    prefix: `/ooverse/${project.name}/`,
-    directory: path.join(process.env.WEB_SERVER_ASSET_ROOT, project.name)
+    prefix: `/ooverse/${project.name}/${project.name}/`,
+    directory: fileURLToPath(new URL(`../../${project.name}/${project.name}/`, import.meta.url))
   }))
 };

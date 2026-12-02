@@ -1,6 +1,6 @@
 # web-server
 
-Node.js 18 + Express 5 静态 HTTP 服务，监听 `0.0.0.0:8165`。生产采用 Linux 虚机、单实例 PM2 和 systemd，保留现有 Nginx Docker 流程。
+Node.js 18 + Express 5 静态 HTTP 服务，监听 `0.0.0.0:8135`。生产由 Linux 宿主机上的 PM2 守护，并提供 systemd 开机恢复工具。
 
 ## 本地运行
 
@@ -33,7 +33,29 @@ Windows 本机已安装 nvm-windows 2.0.1，管理 Node 18.20.8、22.23.5，默�
 & "$env:NVM_HOME\installs\v18.20.8\node.exe" --experimental-vm-modules web-server/node_modules/jest/bin/jest.js --config web-server/jest.config.js --runInBand
 ```
 
-访问日志页面：`http://localhost:8165/admin/logs/`。本地日志保存到 `web-server/logs/`，不提交 Git。
+访问日志页面：`http://localhost:8135/admin/logs/`。本地日志保存到 `web-server/logs/`，不提交 Git。
+
+## 本地与 Linux 访问路径
+
+环境通过启动命令明确选择配置文件，不靠资源目录环境变量推断：`npm start` 使用 `config/local.js`；构建机的 `.cloudbuild/build.sh` 只生成 zip；宿主机的 `.cloudbuild/deploy.sh` 解压后启动 PM2，固定使用 `config/production.js`。`PROFILE=sit/uat/prod` 决定前端构建环境，这三个 Linux 环境都使用生产 HTTP 配置。
+
+本地使用 `config/local.js`，项目名只出现一层：
+
+```text
+http://localhost:8135/ooverse/cost-operation/#/roleSelect
+```
+
+Linux 使用 `config/production.js`，四个项目统一使用两层项目名。外部网关把 `/pathA` 转发到服务的 8135 端口，例如：
+
+```text
+https://example.com/pathA/ooverse/cost-operation/cost-operation/#/roleSelect
+```
+
+生产配置的 `mountPaths: ['/pathA', '/']` 同时支持网关保留 `/pathA` 或转发时去掉 `/pathA`。如果网关保留其他前缀，需把 `/pathA` 改成实际前缀，并将 `/` 保持在最后。
+
+四个前端构建配置使用相对资源路径，HTML、JS/CSS 和异步分包会沿浏览器当前目录加载。必须重新构建前端产物后发布，旧产物写死的 `/ooverse/` 资源路径无法适配网关前缀。`#/roleSelect` 属于 Vue Hash 路由，不会发送给 HTTP 服务。
+
+生产日志网页地址为 `https://example.com/pathA/admin/logs/`。日志页资源和查询接口也使用相对路径；缺少目录末尾 `/` 时，服务通过相对重定向补齐，保留外部网关前缀。
 
 ## 停止服务
 
@@ -98,81 +120,57 @@ HTML 和无版本资源重新验证；含构建哈希或时间戳的资源缓存
 
 日志页面免登录，能访问该端口的用户均可查询日志。日志不记录请求体、Cookie、Authorization、查询参数；管理接口与健康检查不产生访问日志。日志采用 Log4js JSON Lines，UTC 日期滚动，50 MiB 大小滚动，每类最多 100 个归档，并清理超过 14 天的归档。启动和每小时执行归档清理。PM2 的进程管理日志在独立 `pm2/` 目录，不属于网页业务日志。
 
-## Linux 虚机初始化
+## 构建、上传与宿主机发布
 
-要求 Bash 4+、GNU coreutils/findutils、curl、git、flock、systemd 和可访问依赖源的网络。以管理员身份创建专用用户和目录，以下以 `ooverse`、`/opt/ooverse-web` 为例：
+详细流程见 [构建和部署说明](../.cloudbuild/README.md)。两个入口的职责如下：
 
-```sh
-sudo useradd --create-home --shell /bin/bash ooverse
-sudo install -d -m 750 -o ooverse -g ooverse /opt/ooverse-web
-```
+| 执行位置 | 入口 | 工作 |
+| --- | --- | --- |
+| Linux 构建机 | `.cloudbuild/build.sh` | 编译四个前端，在产物中安装运行依赖，生成 zip |
+| Linux 宿主机 | `.cloudbuild/deploy.sh` | 解压 zip，校验产物，使用包内 PM2 启动或重启服务 |
 
-把仓库或部署包交给该用户后，以 `ooverse` 身份执行：
-
-```sh
-bash web-server/scripts/bootstrap.sh /opt/ooverse-web
-```
-
-脚本安装官方 nvm-sh v0.40.3 和 Node 18 最新正式版本，打印 Node 解释器绝对路径。记录此路径，流水线和 systemd 使用它，不依赖登录 shell 加载 nvm。Node 18 已结束官方维护，本服务按既定运行环境保留 Node 18。
-
-## 流水线打包与发布
-
-在构建机先运行现有构建流程，整理四个项目的真实产物，再生成独立部署包：
+构建机在 workspace 根目录运行；当前入口使用 npm 安装和构建，原始 pnpm 脚本备份在 `.cloudbuild/build_pnpm.sh`：
 
 ```sh
-PROFILE=prod bash .cloudbuild/build.sh
-bash web-server/scripts/package.sh /absolute/artifacts/web-server-release
-tar -czf /absolute/artifacts/web-server-release.tar.gz -C /absolute/artifacts/web-server-release .
+PROFILE=prod sh .cloudbuild/build.sh
 ```
 
-打包输出目录必须尚不存在。部署包包含服务源码、配置、管理页面、脚本和四份产物，不包含 node_modules、日志或凭据。根 pnpm 锁文件用于 workspace；服务独立 `package-lock.json` 用于部署时 `npm ci`，与服务依赖版本同步维护，不需要全局 PM2。
+测试和验收分别使用 `PROFILE=sit`、`PROFILE=uat`。构建机需要 Node 18、npm、zip，且系统和 CPU 架构与宿主机一致。脚本保留四条复制命令的两层同名项目目录，不在构建机启动服务。
 
-将部署包解压到目标虚机的新目录，再由专用用户运行：
+Express、Log4js、PM2 安装到全新 `ooverse/web-server/node_modules/` 并随固定名称的 `ooverse.zip` 交付，不加时间戳。dependencies 和 devDependencies 使用精确版本，不使用 `^`、`~`。构建和生产依赖安装使用 `npm install --package-lock=false`，不依赖顶层 `package-lock.json`；当前入口不读取 pnpm 锁文件。精确版本固定直接依赖，间接依赖仍按上游声明解析。
+
+把 zip 和 `.cloudbuild/deploy.sh` 上传到宿主机，再模拟解压触发函数：
 
 ```sh
-bash /absolute/package/scripts/deploy.sh \
-  /opt/ooverse-web \
-  20261201-build001 \
-  /absolute/package \
-  /home/ooverse/.nvm/versions/node/v18.20.8/bin/node
+sh /upload/deploy.sh \
+  /upload/ooverse.zip \
+  /opt/ooverse-web
 ```
 
-最后一个参数使用初始化脚本实际打印的路径。发布版本号只允许字母、数字、点、下划线和横线，最长 80 字符。
+第一个参数是上传的压缩包，第二个参数是宿主机部署根目录。宿主机需要 Node 18、unzip、curl、flock 和 GNU coreutils/findutils；触发函数的 PATH 必须能找到 Node 18，不需要再运行 npm install，也不需要全局 PM2。
 
-```text
-/opt/ooverse-web/
-├── releases/<版本>/     服务及该次发布的 assets/
-├── current             当前版本链接
-├── logs/               跨发布保留的业务日志
-├── supervisor/         不随版本清理的锁定 PM2 依赖
-└── pm2/                独立 PM2_HOME 与开机恢复快照
-```
+解压目录固定为 `部署根目录/ooverse/`，没有版本号、时间戳或 current 链接。包含四个两层同名项目目录，以及带运行依赖的 `web-server/`。生产配置直接读取该结构：
 
-发布过程使用互斥锁：安装锁定依赖，检查配置和全部入口，原子切换 current，重启 PM2，检查 `/readyz` 与 PM2 实际运行目录，保存进程快照。重启失败恢复上一版本并返回非零退出码；首次发布失败则移除服务进程。安装或前置校验失败不会切换旧版本。
+- 页面资源：`ooverse/项目名/项目名/`。
+- 服务代码：`ooverse/web-server/`。
+- 业务日志：部署根目录的 `logs/`，不会被重新解压覆盖。
+- PM2：部署根目录的 `supervisor/node_modules/` 和 `pm2/`。
 
-重复发布已成功的版本会复用原产物并重新校验、重启，不覆盖内容；失败残留的版本目录不复用，重新发布请使用新版本号。成功后保留当前版本及另外两个最近成功版本。单实例重启会有短暂中断。
+不使用 `WEB_SERVER_ASSET_ROOT` 或 `WEB_SERVER_LOG_DIRECTORY`。`deploy.sh` 检查构建平台、入口文件和 `/readyz`，在替换期间用 `.incoming/` 和 `.previous/` 临时目录做校验及失败恢复，成功后清理，不保留历史版本。单实例重启存在短暂中断。
 
-手动回滚到仍保留的成功版本：
-
-```sh
-bash /absolute/package/scripts/rollback.sh \
-  /opt/ooverse-web 20261201-build001 \
-  /home/ooverse/.nvm/versions/node/v18.20.8/bin/node
-```
-
-生产配置要求 `WEB_SERVER_ASSET_ROOT`、`WEB_SERVER_LOG_DIRECTORY` 为绝对路径，由发布脚本和 PM2 配置注入；端口固定 8165。PM2 使用单实例 fork、关闭 watch、自动重启退避、512 MiB 内存重启。应用退出期限 10 秒，PM2 期限 15 秒；请求头、请求、Keep-Alive 超时分别为 15、60、5 秒。
+PM2 使用单实例 fork、关闭 watch、自动重启退避、512 MiB 内存重启。应用退出期限 10 秒，PM2 期限 15 秒；请求头、请求、Keep-Alive 超时分别为 15、60、5 秒。
 
 ## 开机恢复
 
-首次发布成功后，以 root 安装 systemd 单元：
+首次发布成功后，可由管理员执行压缩包内的 systemd 安装工具。以下命令以部署用户 `ooverse`、目录 `/opt/ooverse-web` 为例，Node 路径使用该用户实际的 Node 18 路径：
 
 ```sh
-sudo bash /absolute/package/scripts/install-systemd.sh \
+sudo bash /opt/ooverse-web/ooverse/install-systemd.sh \
   ooverse /opt/ooverse-web \
   /home/ooverse/.nvm/versions/node/v18.20.8/bin/node
 ```
 
-脚本启用 `ooverse-web-server.service`。首次把已运行的 PM2 交由 systemd 接管时，在维护窗口执行：
+安装工具启用 `ooverse-web-server.service`。首次将已运行的 PM2 交由 systemd 接管时，在维护窗口执行：
 
 ```sh
 sudo -u ooverse env PM2_HOME=/opt/ooverse-web/pm2 \
@@ -180,15 +178,13 @@ sudo -u ooverse env PM2_HOME=/opt/ooverse-web/pm2 \
   /opt/ooverse-web/supervisor/node_modules/pm2/bin/pm2 kill
 sudo systemctl start ooverse-web-server.service
 sudo systemctl status ooverse-web-server.service
-curl --fail http://127.0.0.1:8165/readyz
+curl --fail http://127.0.0.1:8135/readyz
 ```
 
-后续流水线均以同一用户、同一部署根目录运行。升级 Node 解释器或 PM2 守护依赖属于机器维护操作，需要同步 systemd 配置并重新验证，不在普通前端发布中自动升级。
+后续宿主机触发函数使用同一用户、同一部署根目录。升级 Node 解释器或 PM2 守护依赖属于机器维护操作，需要同步 systemd 配置并重新验证。
 
 ## 验证边界
 
-测试依赖固定为 Jest 27.5.1 和 Supertest 7.3.2。
+测试依赖固定为 Jest 27.5.1 和 Supertest 7.3.2。`npm test` 覆盖本地和生产路径、网关前缀、相对资源、配置文件定位、缓存/gzip/HEAD/条件请求、404、就绪检查、日志筛选分页/滚动/清理、端口冲突和退出落盘。ES Modules 通过 `--experimental-vm-modules` 运行；完整测试需要先停止占用 8135 的本地服务。
 
-`npm test` 使用 Jest 执行测试与断言，Supertest 请求 Express 应用；ES Modules 测试通过 `--experimental-vm-modules` 运行，不增加 Babel 转译。使用临时产物验证四项目映射、IOC 多入口、缓存/gzip/HEAD/条件请求、404、就绪检查、缺失入口/非法配置、日志 UTF-8 分块读取、筛选分页、滚动改名、大小滚动、归档清理、端口冲突与退出落盘。子进程测试需要占用 8165，运行完整测试前请先停止本地服务。
-
-Linux 实机另需验证专用用户权限、真实产物、PM2 异常恢复、首次和重复发布、发布失败恢复、手动回滚、三版本清理及开机恢复。没有目标虚机访问条件时，Bash 语法检查不代表这些集成场景已验证。
+本机可模拟构建、zip 传输、宿主机解压及 PM2 操作；真实 Linux 的依赖兼容、平台触发函数、PM2 异常恢复、网关和开机恢复必须在目标机器验收。

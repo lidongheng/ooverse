@@ -11,7 +11,7 @@ fi
 source "$NVM_DIR/nvm.sh";
 nvm install 18;
 node_bin=$(nvm which 18);
-mkdir -p "$1/releases" "$1/logs" "$1/pm2";
-chmod 750 "$1" "$1/releases" "$1/logs" "$1/pm2";
+mkdir -p "$1/logs" "$1/pm2";
+chmod 750 "$1" "$1/logs" "$1/pm2";
 printf 'Node interpreter for deployments: %s\n' "$node_bin";
 printf 'After first successful deployment, install the systemd unit using install-systemd.sh as root.\n';

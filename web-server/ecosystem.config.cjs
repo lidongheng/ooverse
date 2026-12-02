@@ -1,18 +1,11 @@
-const path = require('node:path');
-
-for (const name of ['WEB_SERVER_RELEASE', 'WEB_SERVER_NODE', 'WEB_SERVER_LOG_DIRECTORY', 'PM2_HOME']) {
-  if (!process.env[name] || !path.isAbsolute(process.env[name])) {
-    throw new Error(`${name} must be an absolute path`);
-  }
-}
-
 module.exports = {
   apps: [{
     name: 'ooverse-web-server',
-    cwd: process.env.WEB_SERVER_RELEASE,
+    cwd: __dirname,
     script: 'src/server.js',
     args: '--config config/production.js',
-    interpreter: process.env.WEB_SERVER_NODE,
+    // 宿主机 deploy.sh 用 Node 18 执行 PM2，服务沿用同一解释器。
+    interpreter: process.execPath,
     instances: 1,
     exec_mode: 'fork',
     watch: false,
@@ -28,9 +21,7 @@ module.exports = {
     error_file: '/dev/null',
     env: {
       NODE_ENV: 'production',
-      TZ: 'UTC',
-      WEB_SERVER_ASSET_ROOT: path.join(process.env.WEB_SERVER_RELEASE, 'assets'),
-      WEB_SERVER_LOG_DIRECTORY: process.env.WEB_SERVER_LOG_DIRECTORY
+      TZ: 'UTC'
     }
   }]
 };

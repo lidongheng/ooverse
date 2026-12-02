@@ -37,7 +37,9 @@ async function refresh(paging) {
   next.disabled = true;
   error.textContent = '';
   try {
-    const response = await fetch(`/admin/api/logs?${params}`, { signal: current.signal, cache: 'no-store' });
+    const endpoint = new URL('../api/logs', window.location.href);
+    endpoint.search = params.toString();
+    const response = await fetch(endpoint, { signal: current.signal, cache: 'no-store' });
     const result = await response.json();
     if (!response.ok) {
       throw new Error(result.error);

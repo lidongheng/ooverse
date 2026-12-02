@@ -17,8 +17,8 @@ export async function checkEntries(config) {
 }
 
 export async function validateConfig(config) {
-  if (config.host !== '0.0.0.0' || config.port !== 8165) {
-    throw new Error('The server must listen on 0.0.0.0:8165');
+  if (config.host !== '0.0.0.0' || config.port !== 8135) {
+    throw new Error('The server must listen on 0.0.0.0:8135');
   }
   for (const key of ['headersTimeout', 'requestTimeout', 'keepAliveTimeout', 'shutdownTimeout']) {
     if (!Number.isSafeInteger(config[key]) || config[key] <= 0) {
@@ -29,8 +29,14 @@ export async function validateConfig(config) {
     throw new Error('Absolute log directory and projects are required');
   }
   const prefixes = new Set();
+  if (!Array.isArray(config.mountPaths) || !config.mountPaths.length
+    || config.mountPaths.some((prefix) => prefix !== '/' && !/^\/[a-zA-Z\d_-]+(?:\/[a-zA-Z\d_-]+)*$/.test(prefix))
+    || new Set(config.mountPaths).size !== config.mountPaths.length
+    || (config.mountPaths.includes('/') && config.mountPaths.at(-1) !== '/')) {
+    throw new Error('Invalid mount paths; root must be registered last');
+  }
   for (const project of config.projects) {
-    if (!/^\/ooverse\/[a-z-]+\/$/.test(project.prefix) || prefixes.has(project.prefix)
+    if (!/^\/ooverse\/([a-z-]+)\/(?:\1\/)?$/.test(project.prefix) || prefixes.has(project.prefix)
       || !path.isAbsolute(project.directory) || !Array.isArray(project.entries) || !project.entries.length
       || project.entries.some((entry) => !/^[a-z-]+\.html$/.test(entry))) {
       throw new Error(`Invalid project configuration: ${project.name}`);

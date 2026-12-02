@@ -1,269 +1,111 @@
-# 前端 CI 构建说明
-
-`.cloudbuild` 用于保存企业 CI 流水线需要执行的构建脚本和 Docker 镜像配置。
-
-当前阶段负责：
+# 构建机打包与宿主机发布
 
 ```text
-从 Git 拉取代码
-→ 进入项目根目录
-→ 安装依赖
-→ 构建四个前端项目
-→ 整理统一静态文件目录
-→ 为 Docker 构建准备上下文
+构建机运行 build.sh
+→ 构建四个前端
+→ 安装包内 Express、Log4js、PM2 运行依赖
+→ zip -r 生成压缩包
+→ 上传到指定目录
+→ 宿主机触发 deploy.sh
+→ 解压到独立版本目录
+→ PM2 启动或重启 8135 服务
 ```
 
-镜像仓库登录、镜像推送和 Kubernetes 部署将在后续阶段接入。
+## 两个入口
 
-## 文件说明
+- `build.sh`：只在构建机运行，不启动 Express 或 PM2，不需要宿主机的部署目录。
+- `deploy.sh`：假定的宿主机触发函数，接收压缩包路径和部署根目录，执行解压、校验及服务切换。宿主机不运行 npm install。
+- `build_pnpm.sh`：从双方修改前的 Git 记录逐字恢复的原始 pnpm 构建脚本，只作为备份。
+- `start.sh`、Dockerfile 和 `build_npm.sh` 保留为旧 Nginx 流程，不参与本次 zip 发布。
 
-```text
-.cloudbuild/
-├── README.md
-├── build.sh
-├── build_npm.sh
-├── Dockerfile
-├── start.sh
-├── build_backup.sh
-├── Dockerfile_backup
-└── start_backup.sh
-```
+## 构建机
 
-- `build.sh`：优先使用的 pnpm 构建脚本。
-- `build_npm.sh`：CI 无法使用 pnpm 时的 npm 备用构建脚本。
-- `Dockerfile`：将统一产物复制进 Nginx 镜像。
-- `start.sh`：保留的 Nginx 启动脚本，当前 Dockerfile 不再复制或执行它。
-- `*_backup`：改造前的企业样例备份，不参与当前构建。
+需要 Node 18、npm、zip，以及访问依赖源的网络。构建机和宿主机必须使用相同的操作系统、CPU 架构和 Node 主版本；要交付 Linux 宿主机，就在对应架构的 Linux 上构建，不上传 Windows 的 node_modules。
 
-## 项目与产物目录
+在 workspace 根目录运行：
 
-仓库包含四个前端项目：
-
-| 项目 | 包名 | 构建产物 |
-| --- | --- | --- |
-| cost-operation | `@ooverse/cost-operation` | `cost-operation/dist/cost-operation/` |
-| digital-map-cost | `@ooverse/digital-map-cost` | `digital-map-cost/dist/digital-map-cost/` |
-| ioc | `@ooverse/ioc` | `ioc/dist/ioc/` |
-| operation-map | `@ooverse/operation-map` | `operation-map/dist/operation-map/` |
-
-构建脚本会把四份产物整理为：
-
-```text
-ooverse/
-├── cost-operation/
-├── digital-map-cost/
-├── ioc/
-└── operation-map/
-```
-
-`ooverse/` 位于仓库根目录，只是临时构建目录，已经加入根 `.gitignore`，不会提交到 Git。
-
-## PROFILE 构建环境
-
-执行脚本时必须设置 `PROFILE`：
-
-| PROFILE | package.json 脚本 | 用途 |
-| --- | --- | --- |
-| `sit` | `build:sit` | SIT 测试环境 |
-| `uat` | `build:uat` | UAT 验收环境 |
-| `prod` | `build` | 生产环境 |
-
-没有设置 `PROFILE` 或传入其他值时，脚本会直接停止，不会自动选择环境。
-
-## 使用 pnpm 构建
-
-推荐 CI 执行：
-
-```bash
+```sh
 PROFILE=sit sh .cloudbuild/build.sh
 ```
 
-生产环境示例：
+生产环境：
 
-```bash
+```sh
 PROFILE=prod sh .cloudbuild/build.sh
 ```
 
-`build.sh` 使用：
+支持 `sit`、`uat`、`prod`，分别调用前端的 `build:sit`、`build:uat`、`build`。无需传入 `DEPLOY_ROOT`、`RELEASE_ID` 或 `WEB_SERVER_NODE`。
 
-```bash
-npx --yes pnpm@10.12.3 install --frozen-lockfile
+保留工作区原有四条 `cp -R` 及两层同名目录。产物结构如下：
+
+```text
+ooverse/
+├── cost-operation/cost-operation/
+├── digital-map-cost/digital-map-cost/
+├── ioc/ioc/
+├── operation-map/operation-map/
+├── web-server/
+│   ├── package.json
+│   ├── ecosystem.config.cjs
+│   ├── src/
+│   ├── config/
+│   ├── public/
+│   └── node_modules/          已安装的运行依赖，不含 Jest、Supertest
+├── build-info.json           构建平台、架构及 Node 版本
+├── deploy.sh
+└── install-systemd.sh        可选的开机恢复工具
 ```
 
-含义如下：
-
-- `npx --yes`：自动同意临时下载，不等待 CI 人工输入。
-- `pnpm@10.12.3`：每次临时下载固定版本，避免 pnpm 11 的供应链策略询问和配置兼容问题。
-- `install`：安装 workspace 全部依赖。
-- `--frozen-lockfile`：严格按照根 `pnpm-lock.yaml` 安装，禁止 CI 自动修改锁文件。
-
-如果开发人员修改了 `package.json`，必须在本地执行 `pnpm install`，并把更新后的 `pnpm-lock.yaml` 一起提交，否则 CI 会因锁文件不一致而失败。
-
-pnpm 能读取根目录的 `pnpm-workspace.yaml`，因此一次安装即可处理四个项目。
-
-## 使用 npm 备用构建
-
-当 CI 无法临时下载 pnpm 时，可以执行：
-
-```bash
-PROFILE=sit sh .cloudbuild/build_npm.sh
-```
-
-npm 不识别 `pnpm-workspace.yaml`，所以 `build_npm.sh` 会分别安装四个项目：
-
-```bash
-npm install --prefix cost-operation
-npm install --prefix digital-map-cost
-npm install --prefix ioc
-npm install --prefix operation-map
-```
-
-随后分别通过以下形式执行构建：
-
-```bash
-npm --prefix <项目目录> run <构建脚本>
-```
-
-注意：
-
-- npm 方案不会使用根 `pnpm-lock.yaml`。
-- 项目没有 npm 锁文件时，npm 可能生成 `package-lock.json`。
-- pnpm 与 npm 的依赖解析结果可能不同。
-- pnpm 是主构建方案，npm 只作为无法使用 pnpm 时的备用方案。
-
-## 构建脚本执行顺序
-
-两份脚本的业务流程相同：
-
-1. 检查 `PROFILE`。
-2. 确定运行 `build:sit`、`build:uat` 或 `build`。
-3. 检查 Node.js 和包管理器版本。
-4. 安装依赖。
-5. 依次构建四个项目。
-6. 删除上一轮根目录 `ooverse/`。
-7. 创建四个应用目录。
-8. 把四份构建产物复制到 `ooverse/`。
-9. 检查四个目录中是否存在 `index.html`。
-10. 全部检查通过后输出完成信息。
-
-脚本使用：
+当前 `build.sh` 全部使用 npm：先安装根目录和四个前端项目的构建依赖，再通过 `npm --prefix 项目名 run` 构建。HTTP 服务的依赖在全新 `ooverse/web-server/` 内独立安装，不复制工作区的 node_modules：
 
 ```sh
-set -ex
+cd ooverse/web-server
+npm install --workspaces=false --omit=dev --package-lock=false --ignore-scripts --no-audit --no-fund
 ```
 
-- `-e`：任意命令失败时立即终止脚本。
-- `-x`：把执行的命令打印到流水线日志，便于排查问题。
+web-server 的直接依赖全部为精确版本，不使用 `^`、`~`；构建过程不要求或生成顶层 `package-lock.json`。当前入口不再使用 pnpm，根 `pnpm-lock.yaml` 留供日常 pnpm 开发及备份脚本使用。
 
-因此，任意一个项目构建失败时，不会继续整理产物或构建错误镜像。
+最后执行 `zip -r ooverse.zip ooverse`，固定生成 `ooverse.zip`，不加时间戳或发布编号。压缩包带上运行依赖，宿主机解压后即可校验并启动，不再联网安装依赖。
 
-## 统一产物检查
+## 手动上传模拟
 
-成功后必须存在：
-
-```text
-ooverse/cost-operation/index.html
-ooverse/digital-map-cost/index.html
-ooverse/ioc/index.html
-ooverse/operation-map/index.html
-```
-
-缺少任意一个入口文件，脚本都会执行 `exit 1`，让 CI 任务失败。
-
-## Dockerfile 原理
-
-Dockerfile 使用 Nginx 作为基础镜像：
-
-```dockerfile
-FROM nginx:1.31.2
-```
-
-统一产物通过下面的命令进入镜像：
-
-```dockerfile
-COPY ooverse/ /usr/share/nginx/html/ooverse/
-```
-
-镜像内目录为：
-
-```text
-/usr/share/nginx/html/ooverse/
-├── cost-operation/
-├── digital-map-cost/
-├── ioc/
-└── operation-map/
-```
-
-对应生产访问路径：
-
-```text
-/ooverse/cost-operation/
-/ooverse/digital-map-cost/
-/ooverse/ioc/
-/ooverse/operation-map/
-```
-
-## Nginx 启动原理
-
-容器不能让 Nginx 在后台运行，否则容器主进程退出后，容器也会停止。
-
-当前 Dockerfile 直接使用官方 Nginx 启动命令：
-
-```dockerfile
-CMD ["nginx", "-g", "daemon off;"]
-```
-
-- `daemon off;`：让 Nginx 在前台运行。
-- exec 格式的 `CMD` 不经过 Shell，Nginx 会直接成为容器主进程并接收 Kubernetes 的停止信号。
-- `start.sh` 当前只作为备用文件保留，不参与镜像构建和容器启动。
-
-## 下一阶段
-
-前端构建和统一产物整理稳定后，再在 CI 中增加：
-
-```text
-docker build
-→ docker login 企业镜像仓库
-→ docker push
-→ 更新 Kubernetes Deployment 镜像版本
-```
-
-镜像仓库地址、登录凭据、镜像标签规则、Kubernetes namespace 和域名需要由企业环境提供，不能写死在当前脚本中。
-
-## 常见问题
-
-### package.json 和 pnpm-lock.yaml 不一致
-
-错误通常包含：
-
-```text
-ERR_PNPM_OUTDATED_LOCKFILE
-```
-
-解决方法是在开发环境执行：
-
-```bash
-pnpm install
-```
-
-然后提交新的 `pnpm-lock.yaml`。
-
-### 构建完成但没有 zip
-
-检查对应项目的构建脚本是否使用生产环境，以及项目的构建配置是否注册了 zip 插件。
-
-统一 Docker 目录复制的是解压后的项目产物，不依赖各项目 zip。
-
-### CI 一直等待输入
-
-通常表示构建工作区残留旧 `node_modules`，pnpm 正在询问是否重新安装。最稳妥的方式是让 CI 每次使用干净工作区。
-
-### ooverse 目录有旧文件
-
-构建脚本会先执行：
+把生成的 zip 和 `.cloudbuild/deploy.sh` 一起上传到宿主机的指定目录，例如 `/upload/`。然后以有部署目录写权限的非 root 用户执行：
 
 ```sh
-rm -rf ooverse
+sh /upload/deploy.sh \
+  /upload/ooverse.zip \
+  /opt/ooverse-web
 ```
 
-如果流水线没有执行到这一步，说明前面的依赖安装或项目构建已经失败，应查看更早的日志。
+这是宿主机解压触发函数的模拟入口。接入真实平台时，让触发函数调用同样的命令，传入压缩包和部署目录。正式解压位置固定为部署根目录下的 `ooverse/`，没有版本号或时间戳目录。
+
+宿主机需要 Node 18、unzip、curl、flock、GNU coreutils/findutils，触发函数的 PATH 中必须能找到 Node 18。Node 本身不打进 zip，PM2 则使用包内依赖，不需要全局安装。
+
+## 宿主机目录与服务切换
+
+```text
+/opt/ooverse-web/
+├── ooverse/
+│   ├── cost-operation/cost-operation/
+│   ├── digital-map-cost/digital-map-cost/
+│   ├── ioc/ioc/
+│   ├── operation-map/operation-map/
+│   └── web-server/
+├── logs/                     独立保存的业务日志
+├── supervisor/node_modules/  从包内复制的稳定 PM2 依赖
+└── pm2/                      PM2_HOME 与进程快照
+```
+
+`deploy.sh` 先解压到临时 `.incoming/` 并校验产物，再停止服务、替换固定 `ooverse/` 目录、启动 PM2 并检查 `/readyz`。本次替换期间暂存的 `.previous/` 只用于失败恢复，成功后立即删除，不保留历史版本、`releases/` 或 `current` 链接。
+
+生产配置按解压目录固定读取同级的前端项目，不使用 `WEB_SERVER_ASSET_ROOT`；日志固定写入部署根目录的 `logs/`。本地 `npm start` 仍读取各项目的 `dist/项目名/`。
+
+网关把 `https://example.com/pathA` 转发到宿主机 8135，页面示例：
+
+```text
+https://example.com/pathA/ooverse/cost-operation/cost-operation/#/roleSelect
+```
+
+服务兼容网关保留或移除 `/pathA`；前端静态资源及异步分包使用相对路径。本地地址为 `http://localhost:8135/ooverse/cost-operation/#/roleSelect`。
+
+开机恢复、停止服务和日志查询见 [web-server README](../web-server/README.md)。真实 Linux 发布、网关及系统重启恢复需要在目标机器验收，本机模拟不代表这些项目已完成。

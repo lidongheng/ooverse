@@ -6,8 +6,8 @@ import viteCompression from 'vite-plugin-compression'
 const timestamp = Date.now()
 
 export default defineConfig(({ command }) => ({
-  // 本地开发使用根路径，生产环境部署到统一镜像中的 operation-map 子目录。
-  base: command === 'build' ? '/ooverse/operation-map/' : '/',
+  // 构建资源使用相对路径，兼容网关前缀、Linux 双层目录和本地单层目录。
+  base: command === 'build' ? './' : '/',
   plugins: [
     vue(),
     viteCompression({

@@ -8,9 +8,10 @@ import { queryLogs } from './log-query.js';
 
 export function createApp(config, logger, state) {
   const app = express();
+  const router = express.Router();
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
-  app.use((request, response, next) => {
+  router.use((request, response, next) => {
     request.requestId = randomUUID();
     response.setHeader('X-Request-ID', request.requestId);
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -32,11 +33,21 @@ export function createApp(config, logger, state) {
     }
     next();
   });
-  app.use(compression());
-  app.get('/healthz', (request, response) => {
+  router.use(compression());
+  const directoryPaths = new Set(['/admin/logs', ...config.projects.map((project) => project.prefix.slice(0, -1))]);
+  router.use((request, response, next) => {
+    if (['GET', 'HEAD'].includes(request.method) && directoryPaths.has(request.path)) {
+      const query = new URL(request.url, 'http://localhost').search;
+      // 相对重定向保留浏览器上的网关前缀，即使网关转发时移除了 /pathA。
+      response.redirect(301, `${request.path.split('/').at(-1)}/${query}`);
+      return;
+    }
+    next();
+  });
+  router.get('/healthz', (request, response) => {
     response.set('Cache-Control', 'no-store').json({ status: 'ok' });
   });
-  app.get('/readyz', async (request, response) => {
+  router.get('/readyz', async (request, response) => {
     response.set('Cache-Control', 'no-store');
     if (!state.ready) {
       response.status(503).json({ status: 'not-ready' });
@@ -49,15 +60,15 @@ export function createApp(config, logger, state) {
       response.status(503).json({ status: 'not-ready' });
     }
   });
-  app.get('/admin/api/logs', async (request, response) => {
+  router.get('/admin/api/logs', async (request, response) => {
     response.set('Cache-Control', 'no-store').json(await queryLogs(config.logDirectory, request.query));
   });
-  app.use('/admin/logs', express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
+  router.use('/admin/logs', express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
     dotfiles: 'deny',
     setHeaders: (response) => response.setHeader('Cache-Control', 'no-store')
   }));
   for (const project of config.projects) {
-    app.use(project.prefix.slice(0, -1), express.static(project.directory, {
+    router.use(project.prefix.slice(0, -1), express.static(project.directory, {
       dotfiles: 'deny',
       setHeaders: (response, filename) => {
         const basename = path.basename(filename);
@@ -71,10 +82,10 @@ export function createApp(config, logger, state) {
       }
     }));
   }
-  app.use((request, response) => {
+  router.use((request, response) => {
     response.status(404).set('Cache-Control', 'no-store').json({ error: 'Not found' });
   });
-  app.use((error, request, response, next) => {
+  router.use((error, request, response, next) => {
     if (response.headersSent) {
       next(error);
       return;
@@ -92,5 +103,8 @@ export function createApp(config, logger, state) {
     }
     response.status(status).set('Cache-Control', 'no-store').json({ error: message, requestId: request.requestId });
   });
+  for (const mountPath of config.mountPaths) {
+    app.use(mountPath, router);
+  }
   return app;
 }

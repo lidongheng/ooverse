@@ -9,7 +9,7 @@ id "$user" >/dev/null;
 [[ "$root" =~ ^/[a-zA-Z0-9/_.-]+$ && "$root" != / && "$node_bin" =~ ^/[a-zA-Z0-9/_.-]+$ ]] || exit 1;
 root=$(realpath -e "$root");
 node_bin=$(realpath -e "$node_bin");
-[[ -f "$root/current/.success" && -f "$root/pm2/dump.pm2" && -x "$node_bin" ]] || { echo 'Deploy successfully before enabling boot recovery' >&2; exit 1; };
+[[ -f "$root/ooverse/web-server/package.json" && -f "$root/pm2/dump.pm2" && -x "$node_bin" ]] || { echo 'Deploy successfully before enabling boot recovery' >&2; exit 1; };
 [[ "$("$node_bin" -p 'process.versions.node.split(".")[0]')" = 18 ]] || exit 1;
 home_dir=$(getent passwd "$user" | cut -d: -f6);
 cat > /etc/systemd/system/ooverse-web-server.service <<EOF

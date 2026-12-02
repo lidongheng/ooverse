@@ -8,8 +8,8 @@ const timestamp = new Date().getTime()
 
 module.exports = defineConfig({
   transpileDependencies: true,
-  // 本地开发使用根路径，生产环境部署到统一镜像中的 cost-operation 子目录。
-  publicPath: process.env.NODE_ENV === 'production' ? '/ooverse/cost-operation/' : '/',
+  // 构建资源使用相对路径，兼容网关前缀、Linux 双层目录和本地单层目录。
+  publicPath: process.env.NODE_ENV === 'production' ? './' : '/',
   outputDir: 'dist/cost-operation',
   assetsDir: 'static',
   lintOnSave: false,

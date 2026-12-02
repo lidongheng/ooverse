@@ -2,9 +2,9 @@ import { afterEach, expect, jest, test } from '@jest/globals';
 import request from 'supertest';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, rename } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, rename, copyFile, cp } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { createApp } from '../src/app.js';
 import { validateConfig } from '../src/config.js';
@@ -31,10 +31,11 @@ async function fixture() {
   for (const project of config.projects) {
     await mkdir(project.directory);
     for (const entry of project.entries) {
-      await writeFile(path.join(project.directory, entry), `<html>${project.name}/${entry}</html>`);
+      await writeFile(path.join(project.directory, entry), `<html><head><link rel="stylesheet" href="./style.css"></head><body>${project.name}/${entry}<script src="./app.1234567890123.js"></script></body></html>`);
     }
     await writeFile(path.join(project.directory, 'app.1234567890123.js'), 'console.log(\'test\');\n'.repeat(1000));
     await writeFile(path.join(project.directory, 'plain.js'), 'test');
+    await writeFile(path.join(project.directory, 'style.css'), 'body { color: black; }');
     await writeFile(path.join(project.directory, '.secret'), 'hidden');
   }
   await validateConfig(config);
@@ -99,13 +100,93 @@ test('HTTP: project entries, cache, compression, HEAD, 404 and readiness', async
 
 test('configuration rejects missing entry, invalid port, duplicate prefixes and unwritable log destination', async () => {
   const { root, config } = await fixture();
-  await expect(validateConfig({ ...config, port: 0 })).rejects.toThrow(/8165/);
+  await expect(validateConfig({ ...config, port: 0 })).rejects.toThrow(/8135/);
   await expect(validateConfig({ ...config, projects: [config.projects[0], config.projects[0]] })).rejects.toThrow(/Invalid project/);
+  await expect(validateConfig({ ...config, mountPaths: ['/', '/pathA'] })).rejects.toThrow(/Invalid mount paths/);
   const file = path.join(root, 'file');
   await writeFile(file, 'not a directory');
   await expect(validateConfig({ ...config, logDirectory: file })).rejects.toThrow();
   await rm(path.join(config.projects[0].directory, 'index.html'));
   await expect(validateConfig(config)).rejects.toThrow(/ENOENT/);
+});
+
+test('production double paths work with a preserved or stripped gateway prefix and relative assets', async () => {
+  const { config } = await fixture();
+  const production = {
+    ...config,
+    mountPaths: ['/pathA', '/'],
+    projects: config.projects.map((project) => ({ ...project, prefix: `/ooverse/${project.name}/${project.name}/` }))
+  };
+  await validateConfig(production);
+  const logger = { access: { info: jest.fn() }, application: { error: jest.fn() } };
+  const client = request(createApp(production, logger, { ready: true }));
+  for (const gatewayPrefix of ['/pathA', '']) {
+    for (const project of production.projects) {
+      for (const entry of project.entries) {
+        const address = new URL(`${gatewayPrefix}${project.prefix}${entry}#/roleSelect`, 'http://example.com');
+        // Hash 路由由浏览器处理，服务器只接收 # 之前的路径。
+        const page = await client.get(address.pathname).expect(200);
+        expect(page.text).toContain(project.name);
+        for (const match of page.text.matchAll(/(?:src|href)="([^"]+)"/g)) {
+          const resource = new URL(match[1], address);
+          const response = await client.get(resource.pathname).expect(200);
+          expect(response.headers['content-type']).not.toMatch(/text\/html/);
+        }
+      }
+      const pagePath = `${gatewayPrefix}${project.prefix}`;
+      const redirect = await client.get(pagePath.slice(0, -1)).query({ example: '1' }).expect(301);
+      const externalPath = `/pathA${project.prefix}`;
+      const redirected = new URL(redirect.headers.location, `https://example.com${externalPath.slice(0, -1)}`);
+      expect(redirected.pathname).toBe(externalPath);
+      expect(redirected.search).toBe('?example=1');
+      await client.get(`${pagePath}missing.js`).expect(404);
+    }
+    await client.get(`${gatewayPrefix}/readyz`).expect(200);
+    const logs = await client.get(`${gatewayPrefix}/admin/logs/`).expect(200);
+    expect(logs.text).toContain('href="./style.css"');
+    expect(logs.text).toContain('src="./app.js"');
+    const script = await client.get(`${gatewayPrefix}/admin/logs/app.js`).expect(200);
+    expect(script.text).toContain("new URL('../api/logs', window.location.href)");
+    await client.get(`${gatewayPrefix}/admin/api/logs`).query({ date: '2026-12-01', category: 'application' }).expect(200);
+  }
+  await client.get('/pathA/ooverse/cost-operation/').expect(404);
+  expect(logger.application.error).not.toHaveBeenCalled();
+});
+
+test('unpacked production configuration reads double project directories and shared logs without environment paths', async () => {
+  const { root, config } = await fixture();
+  const deployment = path.join(root, 'deployment');
+  const packageDirectory = path.join(deployment, 'ooverse');
+  const serverDirectory = path.join(packageDirectory, 'web-server');
+  const directory = path.join(serverDirectory, 'config');
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(serverDirectory, 'package.json'), JSON.stringify({ type: 'module' }));
+  for (const filename of ['production.js', 'projects.js']) {
+    await copyFile(new URL(`../config/${filename}`, import.meta.url), path.join(directory, filename));
+  }
+  for (const project of config.projects) {
+    await cp(project.directory, path.join(packageDirectory, project.name, project.name), { recursive: true });
+  }
+  for (const name of ['WEB_SERVER_ASSET_ROOT', 'WEB_SERVER_LOG_DIRECTORY']) {
+    const previous = process.env[name];
+    process.env[name] = 'unused-invalid-path';
+    cleanups.push(() => {
+      if (previous === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = previous;
+      }
+    });
+  }
+  const { default: production } = await import(pathToFileURL(path.join(directory, 'production.js')).href);
+  expect(production.logDirectory).toBe(path.join(deployment, 'logs', path.sep));
+  for (const project of production.projects) {
+    expect(project.directory).toBe(path.join(packageDirectory, project.name, project.name, path.sep));
+  }
+  await validateConfig(production);
+  const logger = { access: { info: jest.fn() }, application: { error: jest.fn() } };
+  await request(createApp(production, logger, { ready: true }))
+    .get('/pathA/ooverse/cost-operation/cost-operation/').expect(200);
 });
 
 test('reverse reader preserves UTF-8 across blocks and byte offsets', async () => {
