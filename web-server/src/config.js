@@ -17,8 +17,8 @@ export async function checkEntries(config) {
 }
 
 export async function validateConfig(config) {
-  if (config.host !== '0.0.0.0' || config.port !== 8135) {
-    throw new Error('The server must listen on 0.0.0.0:8135');
+  if (config.host !== '0.0.0.0' || config.port !== 8165) {
+    throw new Error('The server must listen on 0.0.0.0:8165');
   }
   for (const key of ['headersTimeout', 'requestTimeout', 'keepAliveTimeout', 'shutdownTimeout']) {
     if (!Number.isSafeInteger(config[key]) || config[key] <= 0) {

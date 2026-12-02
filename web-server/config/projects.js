@@ -7,7 +7,7 @@ export const projects = [
 
 export const settings = {
   host: '0.0.0.0',
-  port: 8135,
+  port: 8165,
   mountPaths: ['/'],
   headersTimeout: 15000,
   requestTimeout: 60000,

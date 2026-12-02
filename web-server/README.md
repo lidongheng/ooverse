@@ -1,6 +1,6 @@
 # web-server
 
-Node.js 18 + Express 5 静态 HTTP 服务，监听 `0.0.0.0:8135`。生产由 Linux 宿主机上的 PM2 守护，并提供 systemd 开机恢复工具。
+Node.js 18 + Express 5 静态 HTTP 服务，监听 `0.0.0.0:8165`。生产由 Linux 宿主机上的 PM2 守护；机器重启后由人工重新执行部署脚本恢复服务，不配置 systemd 开机启动。
 
 ## 本地运行
 
@@ -33,7 +33,7 @@ Windows 本机已安装 nvm-windows 2.0.1，管理 Node 18.20.8、22.23.5，默�
 & "$env:NVM_HOME\installs\v18.20.8\node.exe" --experimental-vm-modules web-server/node_modules/jest/bin/jest.js --config web-server/jest.config.js --runInBand
 ```
 
-访问日志页面：`http://localhost:8135/admin/logs/`。本地日志保存到 `web-server/logs/`，不提交 Git。
+访问日志页面：`http://localhost:8165/admin/logs/`。本地日志保存到 `web-server/logs/`，不提交 Git。
 
 ## 本地与 Linux 访问路径
 
@@ -42,20 +42,30 @@ Windows 本机已安装 nvm-windows 2.0.1，管理 Node 18.20.8、22.23.5，默�
 本地使用 `config/local.js`，项目名只出现一层：
 
 ```text
-http://localhost:8135/ooverse/cost-operation/#/roleSelect
+http://localhost:8165/ooverse/cost-operation/#/roleSelect
 ```
 
-Linux 使用 `config/production.js`，四个项目统一使用两层项目名。外部网关把 `/pathA` 转发到服务的 8135 端口，例如：
+Linux 使用 `config/production.js`，四个项目统一使用两层项目名。生产前缀为 `/esee-page`，UAT 前缀为 `/esee-pageC`，网关转发到服务的 8165 端口：
 
 ```text
-https://example.com/pathA/ooverse/cost-operation/cost-operation/#/roleSelect
+https://example.com/esee-page/ooverse/cost-operation/cost-operation/#/roleSelect
+https://example.com/esee-pageC/ooverse/cost-operation/cost-operation/#/roleSelect
 ```
 
-生产配置的 `mountPaths: ['/pathA', '/']` 同时支持网关保留 `/pathA` 或转发时去掉 `/pathA`。如果网关保留其他前缀，需把 `/pathA` 改成实际前缀，并将 `/` 保持在最后。
+生产配置的 `mountPaths: ['/esee-page', '/esee-pageC', '/']` 显式支持这两个前缀，也支持网关转发时移除前缀。`PROFILE` 选择前端构建环境，两种 Linux 前缀使用同一份 HTTP 配置；本地仍使用单层项目名和无网关前缀的地址。
+
+URL 前缀和磁盘目录分别配置。按你提供的部署目录，宿主机调用方式如下（两个环境分别在各自的宿主机执行）：
+
+| 环境 | URL 前缀 | deploy.sh 第二个参数 | cost-operation 入口文件 |
+| --- | --- | --- | --- |
+| 生产 | `/esee-page` | `/var/www/html/esee-page` | `/var/www/html/esee-page/ooverse/cost-operation/cost-operation/index.html` |
+| UAT | `/esee-pageC` | `/var/www/htmlC/esee-pageC` | `/var/www/htmlC/esee-pageC/ooverse/cost-operation/cost-operation/index.html` |
+
+部署脚本将包解压到第二个参数下的固定 `ooverse/` 目录。Express 根据配置中的绝对磁盘路径读取文件；URL 上的 `/esee-page` 或 `/esee-pageC` 只是路由挂载前缀，不会再拼进该磁盘路径。
 
 四个前端构建配置使用相对资源路径，HTML、JS/CSS 和异步分包会沿浏览器当前目录加载。必须重新构建前端产物后发布，旧产物写死的 `/ooverse/` 资源路径无法适配网关前缀。`#/roleSelect` 属于 Vue Hash 路由，不会发送给 HTTP 服务。
 
-生产日志网页地址为 `https://example.com/pathA/admin/logs/`。日志页资源和查询接口也使用相对路径；缺少目录末尾 `/` 时，服务通过相对重定向补齐，保留外部网关前缀。
+生产日志网页地址为 `https://example.com/esee-page/admin/logs/`，UAT 为 `https://example.com/esee-pageC/admin/logs/`。日志页资源和查询接口也使用相对路径；缺少目录末尾 `/` 时，服务通过相对重定向补齐，保留外部网关前缀。
 
 ## 停止服务
 
@@ -81,27 +91,12 @@ Stop-Process -Id $serverProcessId;
 
 ### Linux 生产服务
 
-已经由 systemd 接管时，使用 systemd 停止或恢复服务：
-
-```sh
-sudo systemctl stop ooverse-web-server.service
-sudo systemctl start ooverse-web-server.service
-```
-
-`stop` 停止本次运行，已启用的服务仍会在下次开机启动。需要同时取消开机启动时执行：
-
-```sh
-sudo systemctl disable --now ooverse-web-server.service
-```
-
-尚未由 systemd 接管、仅通过发布脚本启动 PM2 时，以部署用户执行以下命令。Node 路径使用初始化时实际记录的绝对路径：
+以部署用户执行以下命令停止服务。Node 路径使用初始化时实际记录的绝对路径：
 
 ```sh
 export PM2_HOME=/opt/ooverse-web/pm2
 /home/ooverse/.nvm/versions/node/v18.20.8/bin/node \
   /opt/ooverse-web/supervisor/node_modules/pm2/bin/pm2 stop ooverse-web-server
-/home/ooverse/.nvm/versions/node/v18.20.8/bin/node \
-  /opt/ooverse-web/supervisor/node_modules/pm2/bin/pm2 save --force
 ```
 
 PM2 会通知应用优雅退出，并在 15 秒内等待进程结束。手动停止后可再次执行部署脚本恢复服务。不要仅终止生产 Node 子进程，PM2 会按守护配置自动重启它。
@@ -160,31 +155,20 @@ sh /upload/deploy.sh \
 
 PM2 使用单实例 fork、关闭 watch、自动重启退避、512 MiB 内存重启。应用退出期限 10 秒，PM2 期限 15 秒；请求头、请求、Keep-Alive 超时分别为 15、60、5 秒。
 
-## 开机恢复
+## 宿主机重启后人工恢复
 
-首次发布成功后，可由管理员执行压缩包内的 systemd 安装工具。以下命令以部署用户 `ooverse`、目录 `/opt/ooverse-web` 为例，Node 路径使用该用户实际的 Node 18 路径：
-
-```sh
-sudo bash /opt/ooverse-web/ooverse/install-systemd.sh \
-  ooverse /opt/ooverse-web \
-  /home/ooverse/.nvm/versions/node/v18.20.8/bin/node
-```
-
-安装工具启用 `ooverse-web-server.service`。首次将已运行的 PM2 交由 systemd 接管时，在维护窗口执行：
+本项目不配置 systemd 或其他开机启动入口。宿主机重启后，PM2 和 Express 都会停止；机器上的日志和固定部署目录会保留。重新使用已上传的压缩包和部署入口启动服务：
 
 ```sh
-sudo -u ooverse env PM2_HOME=/opt/ooverse-web/pm2 \
-  /home/ooverse/.nvm/versions/node/v18.20.8/bin/node \
-  /opt/ooverse-web/supervisor/node_modules/pm2/bin/pm2 kill
-sudo systemctl start ooverse-web-server.service
-sudo systemctl status ooverse-web-server.service
-curl --fail http://127.0.0.1:8135/readyz
+node --version
+sh /upload/deploy.sh /upload/ooverse.zip /opt/ooverse-web
+curl --fail http://127.0.0.1:8165/readyz
 ```
 
-后续宿主机触发函数使用同一用户、同一部署根目录。升级 Node 解释器或 PM2 守护依赖属于机器维护操作，需要同步 systemd 配置并重新验证。
+执行前确认当前 Shell 的 `node --version` 为 18.x，并以有部署目录写权限的部署用户运行。部署脚本会启动 PM2 并检查 `/readyz`；无需另外执行 `pm2 resurrect` 或 systemd 命令。
 
 ## 验证边界
 
-测试依赖固定为 Jest 27.5.1 和 Supertest 7.3.2。`npm test` 覆盖本地和生产路径、网关前缀、相对资源、配置文件定位、缓存/gzip/HEAD/条件请求、404、就绪检查、日志筛选分页/滚动/清理、端口冲突和退出落盘。ES Modules 通过 `--experimental-vm-modules` 运行；完整测试需要先停止占用 8135 的本地服务。
+测试依赖固定为 Jest 27.5.1 和 Supertest 7.3.2。`npm test` 覆盖本地和生产路径、网关前缀、相对资源、配置文件定位、缓存/gzip/HEAD/条件请求、404、就绪检查、日志筛选分页/滚动/清理、端口冲突和退出落盘。ES Modules 通过 `--experimental-vm-modules` 运行；完整测试需要先停止占用 8165 的本地服务。
 
-本机可模拟构建、zip 传输、宿主机解压及 PM2 操作；真实 Linux 的依赖兼容、平台触发函数、PM2 异常恢复、网关和开机恢复必须在目标机器验收。
+本机可模拟构建、zip 传输、宿主机解压及 PM2 操作；真实 Linux 的依赖兼容、平台触发函数、PM2 异常恢复、网关及重启后人工重新部署必须在目标机器验收。

@@ -3,8 +3,8 @@ import { projects, settings } from './projects.js';
 
 export default {
   ...settings,
-  // 同时支持网关保留 /pathA 和转发时移除 /pathA 的两种方式。
-  mountPaths: ['/pathA', '/'],
+  // 生产与 UAT 的实际网关前缀；根挂载用于网关转发时移除前缀的情况。
+  mountPaths: ['/esee-page', '/esee-pageC', '/'],
   // 宿主机固定解压到 部署根目录/ooverse，日志保存在部署根目录中。
   logDirectory: fileURLToPath(new URL('../../../logs/', import.meta.url)),
   projects: projects.map((project) => ({

@@ -7,8 +7,8 @@
 → zip -r 生成压缩包
 → 上传到指定目录
 → 宿主机触发 deploy.sh
-→ 解压到独立版本目录
-→ PM2 启动或重启 8135 服务
+→ 解压到固定目录
+→ PM2 启动或重启 8165 服务
 ```
 
 ## 两个入口
@@ -52,8 +52,7 @@ ooverse/
 │   ├── public/
 │   └── node_modules/          已安装的运行依赖，不含 Jest、Supertest
 ├── build-info.json           构建平台、架构及 Node 版本
-├── deploy.sh
-└── install-systemd.sh        可选的开机恢复工具
+└── deploy.sh
 ```
 
 当前 `build.sh` 全部使用 npm：先安装根目录和四个前端项目的构建依赖，再通过 `npm --prefix 项目名 run` 构建。HTTP 服务的依赖在全新 `ooverse/web-server/` 内独立安装，不复制工作区的 node_modules：
@@ -93,19 +92,41 @@ sh /upload/deploy.sh \
 │   └── web-server/
 ├── logs/                     独立保存的业务日志
 ├── supervisor/node_modules/  从包内复制的稳定 PM2 依赖
-└── pm2/                      PM2_HOME 与进程快照
+└── pm2/                      PM2_HOME 与管理状态
 ```
 
 `deploy.sh` 先解压到临时 `.incoming/` 并校验产物，再停止服务、替换固定 `ooverse/` 目录、启动 PM2 并检查 `/readyz`。本次替换期间暂存的 `.previous/` 只用于失败恢复，成功后立即删除，不保留历史版本、`releases/` 或 `current` 链接。
 
 生产配置按解压目录固定读取同级的前端项目，不使用 `WEB_SERVER_ASSET_ROOT`；日志固定写入部署根目录的 `logs/`。本地 `npm start` 仍读取各项目的 `dist/项目名/`。
 
-网关把 `https://example.com/pathA` 转发到宿主机 8135，页面示例：
+网关按生产 `/esee-page`、UAT `/esee-pageC` 前缀转发到对应宿主机的 8165，页面示例：
 
 ```text
-https://example.com/pathA/ooverse/cost-operation/cost-operation/#/roleSelect
+https://example.com/esee-page/ooverse/cost-operation/cost-operation/#/roleSelect
+https://example.com/esee-pageC/ooverse/cost-operation/cost-operation/#/roleSelect
 ```
 
-服务兼容网关保留或移除 `/pathA`；前端静态资源及异步分包使用相对路径。本地地址为 `http://localhost:8135/ooverse/cost-operation/#/roleSelect`。
+服务显式挂载 `/esee-page`、`/esee-pageC`，也兼容网关转发时移除前缀；前端静态资源及异步分包使用相对路径。本地地址为 `http://localhost:8165/ooverse/cost-operation/#/roleSelect`。
 
-开机恢复、停止服务和日志查询见 [web-server README](../web-server/README.md)。真实 Linux 发布、网关及系统重启恢复需要在目标机器验收，本机模拟不代表这些项目已完成。
+按现有目录布局，分别在生产和 UAT 宿主机运行：
+
+```sh
+# 生产
+sh /upload/deploy.sh /upload/ooverse.zip /var/www/html/esee-page
+# UAT
+sh /upload/deploy.sh /upload/ooverse.zip /var/www/htmlC/esee-pageC
+```
+
+第二个参数是磁盘部署根目录，包内固定 `ooverse/` 放在它下面。生产页面入口为 `/var/www/html/esee-page/ooverse/cost-operation/cost-operation/index.html`，UAT 为 `/var/www/htmlC/esee-pageC/ooverse/cost-operation/cost-operation/index.html`。URL 前缀由 Express 挂载配置处理，不会重复拼入磁盘路径。这里的目录布局沿用 Nginx 静态资源的位置；网关需将请求转发到 Express，而非继续只用静态目录返回文件。
+
+## 宿主机重启后手动恢复
+
+本项目不配置 systemd 或其他开机启动入口。宿主机重启后，人工使用已上传的 `ooverse.zip` 再次运行部署脚本：
+
+```sh
+node --version
+sh /upload/deploy.sh /upload/ooverse.zip /opt/ooverse-web
+curl --fail http://127.0.0.1:8165/readyz
+```
+
+确认当前 Shell 使用 Node 18，并以部署用户执行。停止服务和日志查询见 [web-server README](../web-server/README.md)。真实 Linux 发布、网关及重启后人工重新部署需要在目标机器验收，本机模拟不代表这些项目已完成。

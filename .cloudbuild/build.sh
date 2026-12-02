@@ -76,7 +76,6 @@ cp -R web-server/src web-server/config web-server/public ooverse/web-server/
 test -f ooverse/web-server/node_modules/express/package.json
 test -f ooverse/web-server/node_modules/pm2/bin/pm2
 cp .cloudbuild/deploy.sh ooverse/deploy.sh
-cp web-server/scripts/install-systemd.sh ooverse/install-systemd.sh
 export PROFILE
 # 随包记录构建平台；宿主机解压后检查系统、CPU 架构和 Node 主版本。
 node <<'NODE'

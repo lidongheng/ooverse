@@ -98,7 +98,7 @@ start_service() {
 verify_service() {
   attempt=0
   while [ "${attempt}" -lt 20 ]; do
-    if curl --fail --silent --max-time 2 http://127.0.0.1:8135/readyz >/dev/null; then
+    if curl --fail --silent --max-time 2 http://127.0.0.1:8165/readyz >/dev/null; then
       if "${NODE_BIN}" "${PM2_CLI}" jlist | "${NODE_BIN}" -e '
         let input = "";
         process.stdin.on("data", (chunk) => { input += chunk; });
@@ -126,13 +126,9 @@ recover() {
     mv "${PREVIOUS}" "${PACKAGE_DIRECTORY}"
   fi
   if [ "${SERVICE_STATE}" = online ] && [ "${HAD_PACKAGE}" -eq 1 ]; then
-    if start_service && verify_service; then
-      "${NODE_BIN}" "${PM2_CLI}" save --force
-    else
+    if ! start_service || ! verify_service; then
       echo "服务恢复失败，请检查 PM2 和日志"
     fi
-  else
-    "${NODE_BIN}" "${PM2_CLI}" save --force
   fi
   rm -rf -- "${INCOMING}"
   exit "${result}"
@@ -151,7 +147,6 @@ mv "${INCOMING}/ooverse" "${PACKAGE_DIRECTORY}"
 INSTALLED=1
 start_service
 verify_service
-"${NODE_BIN}" "${PM2_CLI}" save --force
 trap - 0 INT TERM
 rm -rf -- "${PREVIOUS}" "${INCOMING}"
-echo "宿主机服务部署完成: ${SERVER_DIRECTORY}，端口 8135"
+echo "宿主机服务部署完成: ${SERVER_DIRECTORY}，端口 8165"

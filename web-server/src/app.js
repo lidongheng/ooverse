@@ -38,7 +38,7 @@ export function createApp(config, logger, state) {
   router.use((request, response, next) => {
     if (['GET', 'HEAD'].includes(request.method) && directoryPaths.has(request.path)) {
       const query = new URL(request.url, 'http://localhost').search;
-      // 相对重定向保留浏览器上的网关前缀，即使网关转发时移除了 /pathA。
+      // 相对重定向保留浏览器上的网关前缀，即使网关转发时移除了前缀。
       response.redirect(301, `${request.path.split('/').at(-1)}/${query}`);
       return;
     }

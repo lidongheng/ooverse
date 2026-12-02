@@ -100,9 +100,9 @@ test('HTTP: project entries, cache, compression, HEAD, 404 and readiness', async
 
 test('configuration rejects missing entry, invalid port, duplicate prefixes and unwritable log destination', async () => {
   const { root, config } = await fixture();
-  await expect(validateConfig({ ...config, port: 0 })).rejects.toThrow(/8135/);
+  await expect(validateConfig({ ...config, port: 0 })).rejects.toThrow(/8165/);
   await expect(validateConfig({ ...config, projects: [config.projects[0], config.projects[0]] })).rejects.toThrow(/Invalid project/);
-  await expect(validateConfig({ ...config, mountPaths: ['/', '/pathA'] })).rejects.toThrow(/Invalid mount paths/);
+  await expect(validateConfig({ ...config, mountPaths: ['/', '/esee-page'] })).rejects.toThrow(/Invalid mount paths/);
   const file = path.join(root, 'file');
   await writeFile(file, 'not a directory');
   await expect(validateConfig({ ...config, logDirectory: file })).rejects.toThrow();
@@ -114,13 +114,13 @@ test('production double paths work with a preserved or stripped gateway prefix a
   const { config } = await fixture();
   const production = {
     ...config,
-    mountPaths: ['/pathA', '/'],
+    mountPaths: ['/esee-page', '/esee-pageC', '/'],
     projects: config.projects.map((project) => ({ ...project, prefix: `/ooverse/${project.name}/${project.name}/` }))
   };
   await validateConfig(production);
   const logger = { access: { info: jest.fn() }, application: { error: jest.fn() } };
   const client = request(createApp(production, logger, { ready: true }));
-  for (const gatewayPrefix of ['/pathA', '']) {
+  for (const gatewayPrefix of ['/esee-page', '/esee-pageC', '']) {
     for (const project of production.projects) {
       for (const entry of project.entries) {
         const address = new URL(`${gatewayPrefix}${project.prefix}${entry}#/roleSelect`, 'http://example.com');
@@ -135,7 +135,7 @@ test('production double paths work with a preserved or stripped gateway prefix a
       }
       const pagePath = `${gatewayPrefix}${project.prefix}`;
       const redirect = await client.get(pagePath.slice(0, -1)).query({ example: '1' }).expect(301);
-      const externalPath = `/pathA${project.prefix}`;
+      const externalPath = `${gatewayPrefix}${project.prefix}`;
       const redirected = new URL(redirect.headers.location, `https://example.com${externalPath.slice(0, -1)}`);
       expect(redirected.pathname).toBe(externalPath);
       expect(redirected.search).toBe('?example=1');
@@ -149,7 +149,8 @@ test('production double paths work with a preserved or stripped gateway prefix a
     expect(script.text).toContain("new URL('../api/logs', window.location.href)");
     await client.get(`${gatewayPrefix}/admin/api/logs`).query({ date: '2026-12-01', category: 'application' }).expect(200);
   }
-  await client.get('/pathA/ooverse/cost-operation/').expect(404);
+  await client.get('/esee-page/ooverse/cost-operation/').expect(404);
+  await client.get('/pathA/ooverse/cost-operation/cost-operation/').expect(404);
   expect(logger.application.error).not.toHaveBeenCalled();
 });
 
@@ -185,8 +186,10 @@ test('unpacked production configuration reads double project directories and sha
   }
   await validateConfig(production);
   const logger = { access: { info: jest.fn() }, application: { error: jest.fn() } };
-  await request(createApp(production, logger, { ready: true }))
-    .get('/pathA/ooverse/cost-operation/cost-operation/').expect(200);
+  const client = request(createApp(production, logger, { ready: true }));
+  for (const prefix of ['/esee-page', '/esee-pageC']) {
+    await client.get(`${prefix}/ooverse/cost-operation/cost-operation/`).expect(200);
+  }
 });
 
 test('reverse reader preserves UTF-8 across blocks and byte offsets', async () => {
