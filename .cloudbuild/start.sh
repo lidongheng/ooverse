@@ -1,4 +1,8 @@
 #!/bin/sh
 set -e
 
-exec nginx -g 'daemon off;'
+start_nginx() {
+  exec nginx -g 'daemon off;'
+}
+
+start_nginx

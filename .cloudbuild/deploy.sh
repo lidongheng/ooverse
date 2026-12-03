@@ -1,152 +1,110 @@
 #!/bin/sh
-set -ex
+set -e
 
-if [ "$#" -ne 2 ]; then
-  echo '用法: sh deploy.sh /上传目录/产物.zip /宿主机部署根目录'
-  exit 1
-fi
-ARCHIVE="$(realpath -e "$1")"
-test -f "${ARCHIVE}"
-case "$2" in
-  /) echo "部署目录不能为根目录"; exit 1 ;;
-  /*) ;;
-  *) echo "部署目录必须为绝对路径"; exit 1 ;;
-esac
-if [ "$(id -u)" -eq 0 ]; then
-  echo "请使用有部署目录写权限的非 root 用户执行"
-  exit 1
-fi
-NODE_BIN="$(node -p 'process.execPath')"
-if [ "$("${NODE_BIN}" -p 'process.versions.node.split(".")[0]')" != "18" ]; then
-  echo "宿主机必须使用 Node 18"
-  exit 1
-fi
-command -v unzip
-mkdir -p "$2"
-DEPLOY_ROOT="$(realpath -e "$2")"
-exec 9>"${DEPLOY_ROOT}/.deploy.lock"
-flock -n 9
-PACKAGE_DIRECTORY="${DEPLOY_ROOT}/ooverse"
-SERVER_DIRECTORY="${PACKAGE_DIRECTORY}/web-server"
-INCOMING="${DEPLOY_ROOT}/.incoming"
-PREVIOUS="${DEPLOY_ROOT}/.previous"
-for directory in "${PACKAGE_DIRECTORY}" "${INCOMING}" "${PREVIOUS}"; do
-  if [ -L "${directory}" ]; then
-    echo "部署目录不能为符号链接: ${directory}"
+# 调用示例：sh deploy.sh /upload/ooverse.zip /var/www/html/esee-page
+# deploy.sh 后面的两个路径就是传给脚本的两个参数：
+#   $1：第一个参数，即 /upload/ooverse.zip。
+#   $2：第二个参数，即 /var/www/html/esee-page。
+#   $#：参数的数量，这个例子中是 2；不包含 sh 和 deploy.sh。
+# 函数内的 $1、$2、$# 对应传给函数的参数，main 会把脚本参数原样传进来。
+prepare_deployment() {
+  # [ ... ] 用来判断条件；-ne 表示数字“不等于”。
+  # 参数数量不是 2 时，打印用法，并用 exit 1 结束整个脚本，表示执行失败。
+  if [ "$#" -ne 2 ]; then
+    echo '用法：sh deploy.sh /上传目录/ooverse.zip /部署根目录'
     exit 1
   fi
-done
-if [ -e "${PREVIOUS}" ]; then
-  echo "发现未清理的临时恢复目录，请先检查 ${PREVIOUS}"
-  exit 1
-fi
-# 临时目录只用于本次解压和失败恢复；正式路径没有版本号，也不保留历史目录。
-rm -rf -- "${INCOMING}"
-mkdir -p "${INCOMING}" "${DEPLOY_ROOT}/logs" "${DEPLOY_ROOT}/pm2"
+  # $(命令) 表示执行命令并取它的输出；realpath 将路径转换为绝对路径。
+  # 比如 $1 是 ./ooverse.zip，ZIP 就保存它对应的完整路径。
+  # "$1" 的双引号用来保证路径含空格时，仍然作为一个完整参数传给 realpath。
+  ZIP="$(realpath "$1")"
+  # ROOT 是这里自定义的变量名，表示部署根目录，不是 Linux 的 root 用户。
+  # ROOT="$2" 把第二个参数的值保存到 ROOT，变量赋值时等号两边不能加空格。
+  # 按上面的调用示例，ROOT 的值是 /var/www/html/esee-page。
+  # 后面 "$ROOT/ooverse" 就表示 /var/www/html/esee-page/ooverse。
+  ROOT="$2"
+  # NODE 保存固定的 Node 可执行文件路径；读取变量时写 $NODE。
+  NODE='/data01/nodejs/node-v22.23.5/bin/node'
 
-echo "======== extract artifact ========"
-unzip -Z1 "${ARCHIVE}" > "${INCOMING}/.archive-entries"
-while IFS= read -r entry; do
-  case "${entry}" in
-    ooverse/*) ;;
-    *) echo "非法归档路径: ${entry}"; exit 1 ;;
+  # 后面会替换 ROOT/ooverse，所以这里要求明确的绝对路径。
+  # case 按顺序匹配 ROOT，命中一项就执行这一项；;; 表示这一项结束。
+  # /|'')：匹配根目录 / 或空字符串，其中 | 表示“或者”。
+  # /*)：匹配以 / 开头的路径，* 表示任意内容，例如 /var/www/html/esee-page。
+  # *)：匹配其余情况，比如 ./page；这类相对路径不允许作为部署根目录。
+  case "$ROOT" in
+    /|'') echo '部署根目录不能是 / 或空值'; exit 1 ;;
+    /*) ;;
+    *) echo '部署根目录必须是绝对路径'; exit 1 ;;
   esac
-  case "/${entry}/" in
-    */../*|*/./*) echo "非法归档路径: ${entry}"; exit 1 ;;
-  esac
-done < "${INCOMING}/.archive-entries"
-unzip -q "${ARCHIVE}" -d "${INCOMING}"
-STAGED_SERVER="${INCOMING}/ooverse/web-server"
-test -f "${STAGED_SERVER}/node_modules/pm2/bin/pm2"
-test -f "${STAGED_SERVER}/node_modules/express/package.json"
-"${NODE_BIN}" - "${INCOMING}/ooverse/build-info.json" <<'NODE'
-const fs = require('node:fs');
-const info = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-if (info.platform !== process.platform || info.arch !== process.arch
-  || info.nodeMajor !== process.versions.node.split('.')[0]) {
-  throw new Error('构建机和宿主机的系统、CPU 架构及 Node 主版本必须一致');
-}
-NODE
-"${NODE_BIN}" "${STAGED_SERVER}/src/server.js" --config "${STAGED_SERVER}/config/production.js" --check
-
-export PM2_HOME="${DEPLOY_ROOT}/pm2"
-export NODE_ENV=production
-export TZ=UTC
-PM2_CLI="${DEPLOY_ROOT}/supervisor/node_modules/pm2/bin/pm2"
-# PM2 独立于被覆盖的应用目录，不需要宿主机联网安装或全局安装。
-if [ ! -f "${PM2_CLI}" ]; then
-  mkdir -p "${DEPLOY_ROOT}/supervisor/node_modules"
-  cp -R "${STAGED_SERVER}/node_modules/." "${DEPLOY_ROOT}/supervisor/node_modules/"
-fi
-SERVICE_STATE="$("${NODE_BIN}" "${PM2_CLI}" jlist | "${NODE_BIN}" -e '
-  let input = "";
-  process.stdin.on("data", (chunk) => { input += chunk; });
-  process.stdin.on("end", () => {
-    const app = JSON.parse(input).find((item) => item.name === "ooverse-web-server");
-    if (app === undefined) { console.log("missing"); return; }
-    console.log(app.pm2_env.status);
-  });
-')"
-HAD_PACKAGE=0
-INSTALLED=0
-if [ -d "${PACKAGE_DIRECTORY}" ]; then HAD_PACKAGE=1; fi
-
-start_service() {
-  "${NODE_BIN}" "${PM2_CLI}" startOrRestart "${SERVER_DIRECTORY}/ecosystem.config.cjs" --only ooverse-web-server --update-env
-}
-
-verify_service() {
-  attempt=0
-  while [ "${attempt}" -lt 20 ]; do
-    if curl --fail --silent --max-time 2 http://127.0.0.1:8165/readyz >/dev/null; then
-      if "${NODE_BIN}" "${PM2_CLI}" jlist | "${NODE_BIN}" -e '
-        let input = "";
-        process.stdin.on("data", (chunk) => { input += chunk; });
-        process.stdin.on("end", () => {
-          const app = JSON.parse(input).find((item) => item.name === "ooverse-web-server");
-          process.exit(app && app.pm2_env.status === "online" && app.pm2_env.pm_cwd === process.argv[1] ? 0 : 1);
-        });
-      ' "${SERVER_DIRECTORY}"; then return 0; fi
-    fi
-    attempt=$((attempt + 1))
-    sleep 1
-  done
-  return 1
-}
-
-recover() {
-  result=$?
-  trap - 0
-  echo "发布失败，恢复本次替换前的目录"
-  if [ "${INSTALLED}" -eq 1 ]; then
-    "${NODE_BIN}" "${PM2_CLI}" delete ooverse-web-server || true
-    rm -rf -- "${PACKAGE_DIRECTORY}"
+  # id -un 输出当前用户名；"$NODE" --version 输出 Node 版本。
+  # != 表示字符串“不等于”，|| 表示“或者”：任意一个条件不满足就报错退出。
+  if [ "$(id -un)" != 'smartit' ] || [ "$("$NODE" --version)" != 'v22.23.5' ]; then
+    echo '请使用 smartit，并先在 /data01/nodejs/node-v22.23.5 安装 Node.js v22.23.5'
+    exit 1
   fi
-  if [ -d "${PREVIOUS}" ]; then
-    mv "${PREVIOUS}" "${PACKAGE_DIRECTORY}"
-  fi
-  if [ "${SERVICE_STATE}" = online ] && [ "${HAD_PACKAGE}" -eq 1 ]; then
-    if ! start_service || ! verify_service; then
-      echo "服务恢复失败，请检查 PM2 和日志"
-    fi
-  fi
-  rm -rf -- "${INCOMING}"
-  exit "${result}"
+
+  # mkdir -p 创建目录（含缺失的父目录），目录已经存在时也可以继续。
+  mkdir -p "$ROOT"
+  # 统一路径写法，例如去掉路径中的 /../，再保存回 ROOT。
+  ROOT="$(realpath "$ROOT")"
+  # 部署锁和守护锁分开，避免同时执行两次发布。
+  # exec 8> 打开锁文件，将它关联到当前 Shell 的文件描述符 8。
+  # 8 是这里选用的文件句柄编号，不是进程号，也不是重试次数。
+  exec 8> "$ROOT/.deploy.lock"
+  # flock -n 8 尝试加锁；-n 表示不等待，其他部署持有锁时立即失败。
+  # 文件开头的 set -e 会让脚本在命令失败时停止；Shell 退出后锁自动释放。
+  flock -n 8
 }
 
-trap recover 0
-trap 'exit 130' INT
-trap 'exit 143' TERM
-if [ "${SERVICE_STATE}" != missing ]; then
-  "${NODE_BIN}" "${PM2_CLI}" stop ooverse-web-server
-fi
-if [ "${HAD_PACKAGE}" -eq 1 ]; then
-  mv "${PACKAGE_DIRECTORY}" "${PREVIOUS}"
-fi
-mv "${INCOMING}/ooverse" "${PACKAGE_DIRECTORY}"
-INSTALLED=1
-start_service
-verify_service
-trap - 0 INT TERM
-rm -rf -- "${PREVIOUS}" "${INCOMING}"
-echo "宿主机服务部署完成: ${SERVER_DIRECTORY}，端口 8165"
+unpack_package() {
+  echo '1. 解压并校验新包，此时旧服务仍在运行'
+  rm -rf "$ROOT/.incoming"
+  mkdir -p "$ROOT/.incoming"
+  unzip -q "$ZIP" -d "$ROOT/.incoming"
+  "$NODE" "$ROOT/.incoming/ooverse/web-server/src/server.js" \
+    --config "$ROOT/.incoming/ooverse/web-server/config/production.js" --check
+}
+
+stop_old_service() {
+  echo '2. 停止旧服务'
+  if [ -f "$ROOT/supervisor/service.sh" ]; then
+    sh "$ROOT/supervisor/service.sh" stop "$ROOT"
+  fi
+}
+
+replace_package() {
+  echo '3. 替换应用，日志和运行目录不删除'
+  rm -rf "$ROOT/ooverse"
+  mv "$ROOT/.incoming/ooverse" "$ROOT/ooverse"
+  rmdir "$ROOT/.incoming"
+  mkdir -p "$ROOT/supervisor"
+  cp "$ROOT/ooverse/service.sh" "$ROOT/supervisor/service.sh"
+}
+
+start_new_service() {
+  echo '4. 启动服务并等待就绪'
+  # 不让后台守护进程继承部署锁。
+  sh "$ROOT/supervisor/service.sh" start "$ROOT" 8>&-
+  echo "部署完成：$ROOT/ooverse，端口 8165"
+}
+
+# 发布顺序集中在这里，按函数名即可看懂每一步。
+main() {
+  # "$@" 传递 main 收到的全部参数值，不需要填写 ZIP、ROOT 这些变量名。
+  # 按文件开头的例子，这一行相当于：
+  # prepare_deployment '/upload/ooverse.zip' '/var/www/html/esee-page'
+  # prepare_deployment 内部再用 $1、$2 接收，并保存到 ZIP、ROOT 变量。
+  # 如果调用前已经有这两个变量，也可以写 prepare_deployment "$ZIP" "$ROOT"。
+  # 双引号必须保留，保证每个路径（包括带空格的路径）作为一个完整参数传入。
+  prepare_deployment "$@"
+  unpack_package
+  stop_old_service
+  replace_package
+  start_new_service
+}
+
+# "$@" 在这里表示脚本从命令行收到的全部参数值。
+# 比如执行 sh deploy.sh /upload/ooverse.zip /var/www/html/esee-page，
+# 下面这一行相当于 main '/upload/ooverse.zip' '/var/www/html/esee-page'。
+# 参数依次传递：命令行 → main → prepare_deployment → ZIP、ROOT 变量。
+main "$@"

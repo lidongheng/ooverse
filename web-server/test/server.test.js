@@ -79,6 +79,7 @@ test('HTTP: project entries, cache, compression, HEAD, 404 and readiness', async
   for (const url of ['/', '/ooverse/ioc/missing.js', '/ooverse/ioc/route', '/ooverse/ioc/.secret']) {
     await client.get(url).expect(404);
   }
+  await client.get('/ooverse/operation-map/operation-map/index.html').expect(404);
   const page = await client.get('/admin/logs/').expect(200);
   expect(page.headers['content-security-policy']).toMatch(/script-src 'self'/);
   await client.get('/admin/api/logs').query({ date: 'invalid', category: 'access' }).expect(400);
@@ -150,6 +151,7 @@ test('production double paths work with a preserved or stripped gateway prefix a
     await client.get(`${gatewayPrefix}/admin/api/logs`).query({ date: '2026-12-01', category: 'application' }).expect(200);
   }
   await client.get('/esee-page/ooverse/cost-operation/').expect(404);
+  await client.get('/esee-page/ooverse/operation-map/operation-map/').expect(404);
   await client.get('/pathA/ooverse/cost-operation/cost-operation/').expect(404);
   expect(logger.application.error).not.toHaveBeenCalled();
 });
@@ -245,14 +247,15 @@ test('log query validates input, paginates without duplicates and filters text s
   expect(pageSource).toContain('cell.textContent = value');
 });
 
-test('Log4js writes JSON, rolls by size, cleans old archives and flushes shutdown', async () => {
+test('custom logger writes JSON, rolls by size, cleans old archives and flushes shutdown', async () => {
   process.env.TZ = 'UTC';
   const { config } = await fixture();
   config.logs = { maxBytes: 1024, backups: 3, days: 14 };
   const logger = createLogger(config);
+  await logger.initialize();
   cleanups.push(() => logger.shutdown());
   for (let id = 0; id < 60; id += 1) {
-    logger.application.info({ message: 'rolling 中文'.repeat(10), id });
+    await logger.application.info({ message: 'rolling 中文'.repeat(10), id });
   }
   await logger.shutdown();
   cleanups.pop();
@@ -273,23 +276,36 @@ test('Log4js writes JSON, rolls by size, cleans old archives and flushes shutdow
   await expect(stat(old)).rejects.toThrow(/ENOENT/);
 });
 
-test('server startup failure and graceful PM2 shutdown flush real logs', async () => {
+test('server startup failure and graceful signal shutdown flush real logs', async () => {
   const { root, config } = await fixture();
   const configFile = path.join(root, 'config.mjs');
   await writeFile(configFile, `export default ${JSON.stringify(config)};`);
   const serverFile = fileURLToPath(new URL('../src/server.js', import.meta.url));
-  const child = startServer([serverFile, '--config', configFile], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const bootstrap = [
+    `process.argv = ${JSON.stringify([process.execPath, serverFile, '--config', configFile])};`,
+    `await import(${JSON.stringify(pathToFileURL(serverFile).href)});`,
+    "process.on('message', (message) => { if (message === 'test-sigterm') process.emit('SIGTERM'); });"
+  ].join('\n');
+  const child = startServer(['--input-type=module', '-e', bootstrap], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
   let stderr = '';
   child.stderr.on('data', (data) => { stderr += data; });
-  const ready = await Promise.race([
-    once(child, 'message'),
-    once(child, 'exit').then(() => { throw new Error(`Server exited before ready: ${stderr}`); })
-  ]);
-  expect(ready[0]).toBe('ready');
+  const client = request('http://127.0.0.1:8165');
+  let ready = false;
+  for (let attempt = 0; attempt < 20 && !ready; attempt += 1) {
+    if (child.exitCode !== null) {
+      throw new Error(`Server exited before ready: ${stderr}`);
+    }
+    const response = await client.get('/readyz').catch(() => null);
+    ready = response?.status === 200;
+    if (!ready) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  expect(ready).toBe(true);
   const occupied = startServer([serverFile, '--config', configFile], { stdio: 'ignore' });
   expect((await once(occupied, 'exit'))[0]).toBe(1);
   const exit = once(child, 'exit');
-  child.send('shutdown');
+  child.send('test-sigterm');
   expect((await exit)[0]).toBe(0);
   const result = await queryLogs(config.logDirectory, { date: new Date().toISOString().slice(0, 10), category: 'application' });
   expect(result.items.some((entry) => entry.message === 'Server stopping')).toBe(true);

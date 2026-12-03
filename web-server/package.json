@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "18.x || 22.x" },
+  "engines": { "node": "22.23.5" },
   "scripts": {
     "start": "node src/server.js --config config/local.js",
     "start:production": "node src/server.js --config config/production.js",
@@ -12,12 +12,10 @@
   },
   "dependencies": {
     "compression": "1.8.2",
-    "express": "5.3.0",
-    "log4js": "6.9.1",
-    "pm2": "7.1.2"
+    "express": "5.3.0"
   },
   "devDependencies": {
     "jest": "27.5.1",
-    "supertest": "7.3.2"
+    "supertest": "7.1.4"
   }
 }

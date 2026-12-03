@@ -1,8 +1,7 @@
 export const projects = [
   { name: 'cost-operation', entries: ['index.html'] },
   { name: 'digital-map-cost', entries: ['index.html'] },
-  { name: 'ioc', entries: ['index.html', 'cost.html', 'asset.html', 'express.html'] },
-  { name: 'operation-map', entries: ['index.html'] }
+  { name: 'ioc', entries: ['index.html', 'cost.html', 'asset.html', 'express.html'] }
 ];
 
 export const settings = {

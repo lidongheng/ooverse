@@ -7,6 +7,9 @@ process.env.TZ = 'UTC';
 const args = process.argv.slice(2);
 let logger;
 try {
+  if (process.versions.node !== '22.23.5') {
+    throw new Error(`Node.js 22.23.5 is required; received ${process.version}`);
+  }
   const index = args.indexOf('--config');
   if (index < 0 || !args[index + 1] || args.some((arg, position) =>
     position !== index && position !== index + 1 && arg !== '--check')) {
@@ -18,6 +21,7 @@ try {
   } else {
     logger = createLogger(config);
     await pruneLogs(config.logDirectory, config.logs);
+    await logger.initialize();
     const state = { ready: false };
     const server = http.createServer({
       headersTimeout: config.headersTimeout,
@@ -30,47 +34,55 @@ try {
       socket.once('close', () => sockets.delete(socket));
     });
     let stopping = false;
+    let shutdownPromise;
     const cleanup = setInterval(() => {
-      pruneLogs(config.logDirectory, config.logs).catch((error) => {
-        logger.application.error({ message: 'Log cleanup failed', stack: error.stack });
-      });
+      logger.cleanup();
     }, 3600000);
     cleanup.unref();
 
     const shutdown = async (reason, code) => {
       if (stopping) {
-        return;
+        return shutdownPromise;
       }
       stopping = true;
       state.ready = false;
       clearInterval(cleanup);
       logger.application.info({ message: 'Server stopping', reason });
-      // 超时强制关闭连接，确保 PM2 的退出期限内完成进程替换。
+      if (!server.listening) {
+        shutdownPromise = logger.shutdown().finally(() => process.exit(code));
+        return shutdownPromise;
+      }
+      let forcedShutdown = false;
       const deadline = setTimeout(() => {
+        forcedShutdown = true;
         for (const socket of sockets) {
           socket.destroy();
         }
-        process.exit(1);
       }, config.shutdownTimeout);
-      server.close(async () => {
-        try {
-          await logger.shutdown();
-          clearTimeout(deadline);
-          process.exit(code);
-        } catch (error) {
-          console.error(error);
-          process.exit(1);
-        }
+      shutdownPromise = new Promise((resolve) => {
+        server.close(async () => {
+          try {
+            await logger.shutdown();
+            clearTimeout(deadline);
+            process.exit(forcedShutdown ? 1 : code);
+          } catch (error) {
+            console.error(error);
+            process.exit(1);
+          } finally {
+            resolve();
+          }
+        });
+        server.closeIdleConnections();
       });
-      server.closeIdleConnections();
+      return shutdownPromise;
     };
+
+    logger.onFailure((error) => {
+      console.error(error);
+      shutdown('loggerFailure', 1);
+    });
     process.on('SIGTERM', () => shutdown('SIGTERM', 0));
     process.on('SIGINT', () => shutdown('SIGINT', 0));
-    process.on('message', (message) => {
-      if (message === 'shutdown') {
-        shutdown('PM2', 0);
-      }
-    });
     process.on('uncaughtException', (error) => {
       logger.application.fatal({ message: error.message, stack: error.stack });
       shutdown('uncaughtException', 1);
@@ -86,9 +98,6 @@ try {
     server.listen(config.port, config.host, () => {
       state.ready = true;
       logger.application.info({ message: 'Server started', host: config.host, port: config.port, node: process.version });
-      if (process.send) {
-        process.send('ready');
-      }
     });
   }
 } catch (error) {

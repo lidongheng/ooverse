@@ -1,174 +1,116 @@
-# web-server
+# @ooverse/web-server
 
-Node.js 18 + Express 5 静态 HTTP 服务，监听 `0.0.0.0:8165`。生产由 Linux 宿主机上的 PM2 守护；机器重启后由人工重新执行部署脚本恢复服务，不配置 systemd 开机启动。
+这是一个 Express 静态文件服务，负责替代 Nginx 为三个前端项目提供已构建的网页文件，并提供免登录的日志查询页面。
 
-## 本地运行
+## 运行信息
 
-在 workspace 根目录安装依赖：
+- Node.js：22.23.5
+- 监听地址：0.0.0.0:8165
+- 生产目录：部署根目录下的 ooverse/
+- 日志目录：部署根目录下的 logs/
+- 生产网关前缀：/esee-page
+- UAT 网关前缀：/esee-pageC
+- 运行账户：smartit
+- Node.js 固定位置：/data01/nodejs/node-v22.23.5/bin/node
 
-```sh
-pnpm install --frozen-lockfile
-```
+生产配置中的磁盘路径由 web-server/config/production.js 根据配置文件位置计算，不通过环境变量覆盖。前端路由继续使用 Hash 路由；# 之后的内容由浏览器处理，不会发送给 HTTP 服务。缺少的页面和资源返回 404，不会返回一个兜底 HTML。
 
-先使用各前端原有命令构建产物。服务要求以下入口全部存在，缺少时拒绝启动：
-
-| URL | 构建目录 | 入口 |
+| URL 中的项目路径 | 发布目录 | 页面入口 |
 | --- | --- | --- |
-| `/ooverse/cost-operation/` | `cost-operation/dist/cost-operation/` | index.html |
-| `/ooverse/digital-map-cost/` | `digital-map-cost/dist/digital-map-cost/` | index.html |
-| `/ooverse/ioc/` | `ioc/dist/ioc/` | index.html、cost.html、asset.html、express.html |
-| `/ooverse/operation-map/` | `operation-map/dist/operation-map/` | index.html |
+| /ooverse/cost-operation/cost-operation/ | ooverse/cost-operation/cost-operation/ | index.html |
+| /ooverse/digital-map-cost/digital-map-cost/ | ooverse/digital-map-cost/digital-map-cost/ | index.html |
+| /ooverse/ioc/ioc/ | ooverse/ioc/ioc/ | index.html、cost.html、asset.html、express.html |
 
-使用 nvm 切换 Node 18 后，在 `web-server` 目录运行：
+例如，https://host/esee-page/ooverse/cost-operation/cost-operation/#/roleSelect 在网关保留前缀或去掉前缀后，都能映射到对应页面。UAT 地址使用 /esee-pageC。operation-map 已删除，旧 URL 返回 404。
 
-```sh
-npm start
-npm test
-```
+## 构建、安装和部署
 
-Windows 本机已安装 nvm-windows 2.0.1，管理 Node 18.20.8、22.23.5，默认使用 22.23.5。新终端可执行 `nvm list`、`nvm use 18.20.8`、`nvm use 22.23.5`。如果需要保持其他项目使用 22，可以在 workspace 根目录直接运行：
+构建需要 Linux x64、Node.js v22.23.5、npm、zip、tar、xz 和 sha256sum。首次使用时，先把官方 Node.js v22.23.5 Linux x64 文件命名为 node-v22.23.5-linux-x64.tar.xz，在 Windows PowerShell 中切片：
 
-```powershell
-& "$env:NVM_HOME\installs\v18.20.8\node.exe" web-server/src/server.js --config web-server/config/local.js
-& "$env:NVM_HOME\installs\v18.20.8\node.exe" --experimental-vm-modules web-server/node_modules/jest/bin/jest.js --config web-server/jest.config.js --runInBand
-```
+~~~powershell
+.\.cloudbuild\split.ps1 -FilePath 'D:\downloads\node-v22.23.5-linux-x64.tar.xz' -OutputDirectory '.\.cloudbuild\offline-node'
+~~~
 
-访问日志页面：`http://localhost:8165/admin/logs/`。本地日志保存到 `web-server/logs/`，不提交 Git。
+分片每个为 900 KiB，并带有原包和分片的 SHA-256 清单。提交分片和清单后，在 Linux x64 构建机运行：
 
-## 本地与 Linux 访问路径
-
-环境通过启动命令明确选择配置文件，不靠资源目录环境变量推断：`npm start` 使用 `config/local.js`；构建机的 `.cloudbuild/build.sh` 只生成 zip；宿主机的 `.cloudbuild/deploy.sh` 解压后启动 PM2，固定使用 `config/production.js`。`PROFILE=sit/uat/prod` 决定前端构建环境，这三个 Linux 环境都使用生产 HTTP 配置。
-
-本地使用 `config/local.js`，项目名只出现一层：
-
-```text
-http://localhost:8165/ooverse/cost-operation/#/roleSelect
-```
-
-Linux 使用 `config/production.js`，四个项目统一使用两层项目名。生产前缀为 `/esee-page`，UAT 前缀为 `/esee-pageC`，网关转发到服务的 8165 端口：
-
-```text
-https://example.com/esee-page/ooverse/cost-operation/cost-operation/#/roleSelect
-https://example.com/esee-pageC/ooverse/cost-operation/cost-operation/#/roleSelect
-```
-
-生产配置的 `mountPaths: ['/esee-page', '/esee-pageC', '/']` 显式支持这两个前缀，也支持网关转发时移除前缀。`PROFILE` 选择前端构建环境，两种 Linux 前缀使用同一份 HTTP 配置；本地仍使用单层项目名和无网关前缀的地址。
-
-URL 前缀和磁盘目录分别配置。按你提供的部署目录，宿主机调用方式如下（两个环境分别在各自的宿主机执行）：
-
-| 环境 | URL 前缀 | deploy.sh 第二个参数 | cost-operation 入口文件 |
-| --- | --- | --- | --- |
-| 生产 | `/esee-page` | `/var/www/html/esee-page` | `/var/www/html/esee-page/ooverse/cost-operation/cost-operation/index.html` |
-| UAT | `/esee-pageC` | `/var/www/htmlC/esee-pageC` | `/var/www/htmlC/esee-pageC/ooverse/cost-operation/cost-operation/index.html` |
-
-部署脚本将包解压到第二个参数下的固定 `ooverse/` 目录。Express 根据配置中的绝对磁盘路径读取文件；URL 上的 `/esee-page` 或 `/esee-pageC` 只是路由挂载前缀，不会再拼进该磁盘路径。
-
-四个前端构建配置使用相对资源路径，HTML、JS/CSS 和异步分包会沿浏览器当前目录加载。必须重新构建前端产物后发布，旧产物写死的 `/ooverse/` 资源路径无法适配网关前缀。`#/roleSelect` 属于 Vue Hash 路由，不会发送给 HTTP 服务。
-
-生产日志网页地址为 `https://example.com/esee-page/admin/logs/`，UAT 为 `https://example.com/esee-pageC/admin/logs/`。日志页资源和查询接口也使用相对路径；缺少目录末尾 `/` 时，服务通过相对重定向补齐，保留外部网关前缀。
-
-## 停止服务
-
-### 本地前台启动
-
-通过 `npm start` 或直接执行 `node src/server.js` 在终端前台启动时，在启动服务的终端按 **Ctrl+C**。服务收到 SIGINT 后停止接收请求，等待现有连接结束并刷新日志；退出期限为 10 秒。
-
-### 当前 Windows 后台进程
-
-本次验收使用隐藏的后台进程启动服务，PID 记录在 `web-server/artifacts/local-server.pid`。在 workspace 根目录的 PowerShell 中执行以下命令，先检查 PID 仍对应预期的 Node 服务，再停止：
-
-```powershell
-$serverProcessId = [int](Get-Content .\web-server\artifacts\local-server.pid);
-$serverProcess = Get-CimInstance Win32_Process -Filter "ProcessId=$serverProcessId";
-$expectedNode = "$env:NVM_HOME\installs\v18.20.8\node.exe";
-if (-not $serverProcess -or $serverProcess.ExecutablePath -ne $expectedNode -or $serverProcess.CommandLine -notmatch 'src/server.js --config config/local.js') {
-  throw 'PID 文件未对应预期的本地服务，请先核对进程。';
-}
-Stop-Process -Id $serverProcessId;
-```
-
-`Stop-Process` 在 Windows 上直接终止进程，不经过应用的优雅退出流程。日常开发建议使用前台启动和 Ctrl+C；PID 文件仅用于本次后台验收进程，不是 `npm start` 自动生成的文件。
-
-### Linux 生产服务
-
-以部署用户执行以下命令停止服务。Node 路径使用初始化时实际记录的绝对路径：
-
-```sh
-export PM2_HOME=/opt/ooverse-web/pm2
-/home/ooverse/.nvm/versions/node/v18.20.8/bin/node \
-  /opt/ooverse-web/supervisor/node_modules/pm2/bin/pm2 stop ooverse-web-server
-```
-
-PM2 会通知应用优雅退出，并在 15 秒内等待进程结束。手动停止后可再次执行部署脚本恢复服务。不要仅终止生产 Node 子进程，PM2 会按守护配置自动重启它。
-
-## HTTP 接口
-
-- `GET /healthz`：进程存活，返回 200。
-- `GET /readyz`：启动完成且全部入口可读时返回 200，否则返回 503。
-- `GET /admin/logs/`：免登录日志页面，时间显示为北京时间。
-- `GET /admin/api/logs?date=2026-12-01&category=application`：查询一个 UTC 日期的日志。`category` 必填，可选 `application`、`access`；可选 `level`、`keyword`、`cursor`。级别为 TRACE/DEBUG/INFO/WARN/ERROR/FATAL，关键词最长 200 字符。
-- 查询响应为 `{ items, nextCursor }`，每页最多 100 条，最新在前；无记录时 `items` 为空。单次最多扫描约 8 MiB，无匹配时可能返回空页及后续游标。下一页必须携带原筛选条件；归档过期或查询过程中发生文件变动时可能返回 409，重新查询即可。
-- 日志网页每 5 秒刷新，翻页自动暂停；不提供文件下载、删除、配置修改或实时流。
-- `/` 和不存在的页面、资源返回 404。Hash 路由不需要 HTML 兜底。
-
-HTML 和无版本资源重新验证；含构建哈希或时间戳的资源缓存一年。支持 gzip、HEAD、ETag 条件请求；不暴露源码、目录列表或隐藏文件。
-
-日志页面免登录，能访问该端口的用户均可查询日志。日志不记录请求体、Cookie、Authorization、查询参数；管理接口与健康检查不产生访问日志。日志采用 Log4js JSON Lines，UTC 日期滚动，50 MiB 大小滚动，每类最多 100 个归档，并清理超过 14 天的归档。启动和每小时执行归档清理。PM2 的进程管理日志在独立 `pm2/` 目录，不属于网页业务日志。
-
-## 构建、上传与宿主机发布
-
-详细流程见 [构建和部署说明](../.cloudbuild/README.md)。两个入口的职责如下：
-
-| 执行位置 | 入口 | 工作 |
-| --- | --- | --- |
-| Linux 构建机 | `.cloudbuild/build.sh` | 编译四个前端，在产物中安装运行依赖，生成 zip |
-| Linux 宿主机 | `.cloudbuild/deploy.sh` | 解压 zip，校验产物，使用包内 PM2 启动或重启服务 |
-
-构建机在 workspace 根目录运行；当前入口使用 npm 安装和构建，原始 pnpm 脚本备份在 `.cloudbuild/build_pnpm.sh`：
-
-```sh
+~~~sh
 PROFILE=prod sh .cloudbuild/build.sh
-```
+~~~
 
-测试和验收分别使用 `PROFILE=sit`、`PROFILE=uat`。构建机需要 Node 18、npm、zip，且系统和 CPU 架构与宿主机一致。脚本保留四条复制命令的两层同名项目目录，不在构建机启动服务。
+PROFILE 支持 sit、uat、prod，分别选择 build:sit、build:uat、build。构建会校验分片、重组 Node.js 归档、构建三个前端、安装 web-server 生产依赖，并生成完整的 ooverse.zip。完整 zip 手工上传，不需要再次分片。
 
-Express、Log4js、PM2 安装到全新 `ooverse/web-server/node_modules/` 并随固定名称的 `ooverse.zip` 交付，不加时间戳。dependencies 和 devDependencies 使用精确版本，不使用 `^`、`~`。构建和生产依赖安装使用 `npm install --package-lock=false`，不依赖顶层 `package-lock.json`；当前入口不读取 pnpm 锁文件。精确版本固定直接依赖，间接依赖仍按上游声明解析。
+目前仓库没有 Node.js 离线包或分片；拿到实际安装包并生成分片之前，主构建脚本会明确失败，不会下载或制作替代包。
 
-把 zip 和 `.cloudbuild/deploy.sh` 上传到宿主机，再模拟解压触发函数：
+宿主机需要先为 smartit 授予 /data01/nodejs 和部署目录写权限。首次安装 Node.js 时，把 zip 解压到临时位置，再运行其中的离线安装脚本：
 
-```sh
-sh /upload/deploy.sh \
-  /upload/ooverse.zip \
-  /opt/ooverse-web
-```
+~~~sh
+unzip -q /upload/ooverse.zip -d /tmp/ooverse-node-install
+sh /tmp/ooverse-node-install/ooverse/runtime/install-node.sh
+~~~
 
-第一个参数是上传的压缩包，第二个参数是宿主机部署根目录。宿主机需要 Node 18、unzip、curl、flock 和 GNU coreutils/findutils；触发函数的 PATH 必须能找到 Node 18，不需要再运行 npm install，也不需要全局 PM2。
+首次发布时，先解压 zip，再运行临时目录中的部署脚本：
 
-解压目录固定为 `部署根目录/ooverse/`，没有版本号、时间戳或 current 链接。包含四个两层同名项目目录，以及带运行依赖的 `web-server/`。生产配置直接读取该结构：
+~~~sh
+unzip -q /upload/ooverse.zip -d /tmp/ooverse-first-deploy
+sh /tmp/ooverse-first-deploy/ooverse/deploy.sh /upload/ooverse.zip /var/www/html/esee-page
+~~~
 
-- 页面资源：`ooverse/项目名/项目名/`。
-- 服务代码：`ooverse/web-server/`。
-- 业务日志：部署根目录的 `logs/`，不会被重新解压覆盖。
-- PM2：部署根目录的 `supervisor/node_modules/` 和 `pm2/`。
+UAT 首次发布时将部署根目录改为 /var/www/htmlC/esee-pageC。后续发布直接调用部署目录中已安装的脚本：
 
-不使用 `WEB_SERVER_ASSET_ROOT` 或 `WEB_SERVER_LOG_DIRECTORY`。`deploy.sh` 检查构建平台、入口文件和 `/readyz`，在替换期间用 `.incoming/` 和 `.previous/` 临时目录做校验及失败恢复，成功后清理，不保留历史版本。单实例重启存在短暂中断。
+~~~sh
+sh /var/www/html/esee-page/ooverse/deploy.sh /upload/ooverse.zip /var/www/html/esee-page
+sh /var/www/htmlC/esee-pageC/ooverse/deploy.sh /upload/ooverse.zip /var/www/htmlC/esee-pageC
+~~~
 
-PM2 使用单实例 fork、关闭 watch、自动重启退避、512 MiB 内存重启。应用退出期限 10 秒，PM2 期限 15 秒；请求头、请求、Keep-Alive 超时分别为 15、60、5 秒。
+UAT 示例部署根目录为 /var/www/htmlC/esee-pageC。部署目录固定，不带版本号；.incoming/ 只用于解压和校验新包，随后直接替换 ooverse/。替换后失败需要人工修正并重新部署，不自动回滚。日志、运行状态和守护脚本位于应用目录之外。
 
-## 宿主机重启后人工恢复
+如果目标机仍在运行旧 PM2 服务，首次迁移前先用原来的 PM2 管理方式人工停止它。新部署脚本不会调用 PM2；如果 8165 仍被占用，新服务不能就绪，需要人工释放端口后重新启动。
 
-本项目不配置 systemd 或其他开机启动入口。宿主机重启后，PM2 和 Express 都会停止；机器上的日志和固定部署目录会保留。重新使用已上传的压缩包和部署入口启动服务：
+## 服务管理
 
-```sh
-node --version
-sh /upload/deploy.sh /upload/ooverse.zip /opt/ooverse-web
-curl --fail http://127.0.0.1:8165/readyz
-```
+部署完成后使用宿主机的管理脚本：
 
-执行前确认当前 Shell 的 `node --version` 为 18.x，并以有部署目录写权限的部署用户运行。部署脚本会启动 PM2 并检查 `/readyz`；无需另外执行 `pm2 resurrect` 或 systemd 命令。
+~~~sh
+sh /var/www/html/esee-page/supervisor/service.sh status /var/www/html/esee-page
+sh /var/www/html/esee-page/supervisor/service.sh stop /var/www/html/esee-page
+sh /var/www/html/esee-page/supervisor/service.sh start /var/www/html/esee-page
+sh /var/www/html/esee-page/supervisor/service.sh restart /var/www/html/esee-page
+~~~
 
-## 验证边界
+Shell 守护脚本使用 nohup 脱离终端、用 flock 保证单实例。Node 异常退出后按 1、2、4、8、16、30 秒间隔重启；运行满 60 秒后重置间隔。每 5 秒检查 RSS，超过 512 MiB 时受控重启。Node 优雅退出最多等待 10 秒，守护脚本最多等待 15 秒。
 
-测试依赖固定为 Jest 27.5.1 和 Supertest 7.3.2。`npm test` 覆盖本地和生产路径、网关前缀、相对资源、配置文件定位、缓存/gzip/HEAD/条件请求、404、就绪检查、日志筛选分页/滚动/清理、端口冲突和退出落盘。ES Modules 通过 `--experimental-vm-modules` 运行；完整测试需要先停止占用 8165 的本地服务。
+本项目不配置 systemd 或开机启动。宿主机重启后要人工重新部署；守护脚本进程自身意外退出时也要人工运行 start。
 
-本机可模拟构建、zip 传输、宿主机解压及 PM2 操作；真实 Linux 的依赖兼容、平台触发函数、PM2 异常恢复、网关及重启后人工重新部署必须在目标机器验收。
+## 日志和检查接口
+
+- /healthz：进程存活检查。
+- /readyz：就绪检查；配置的三个前端入口均可读时返回成功。
+- /admin/logs/：免登录日志查询网页。
+- /admin/api/logs：按日期、级别、分类、关键词和游标查询日志。
+
+日志由项目内的 src/logger.js 实现，以 JSON Lines 写入 logs/access.YYYY-MM-DD.log 和 logs/application.YYYY-MM-DD.log。日志统一使用 UTC 时间，网页按北京时间显示。单文件最多 50 MiB，每类保留 100 个归档，并清理 14 天前的归档。待写队列和单条日志有大小上限；日志写入失败会触发服务退出。
+
+日志页不需要登录，能访问 8165 的人都能读取日志。系统不记录请求体、Cookie、Authorization 或完整查询参数。日志内容按纯文本显示。
+
+## 测试与验收
+
+web-server 使用 Jest 27.5.1 和 Supertest 7.1.4：
+
+~~~sh
+cd web-server
+npm test
+~~~
+
+仓库内可验证应用逻辑、HTTP 行为、日志写入与查询。目标 Linux 上的 Node 离线安装权限、flock 守护、进程退避和内存重启、信号退出与人工重新发布仍需在实际宿主机验收；构建机或 Windows 上的脚本检查不能替代该验收。
+
+## 文件入口
+
+- src/app.js：Express 中间件、网关前缀处理、静态文件与管理页面。
+- src/server.js：Node HTTP 服务、健康检查状态、信号处理和日志关闭。
+- src/logger.js：自实现的 JSON Lines 写入、滚动、清理和关闭。
+- src/log-query.js：按块倒序读取日志并分页。
+- .cloudbuild/build.sh：Linux x64 主构建入口。
+- .cloudbuild/deploy.sh：解压、校验、停止、替换和启动。
+- .cloudbuild/service.sh：nohup + flock 守护和服务控制。
+- .cloudbuild/split.ps1：离线 Node.js 安装包切片工具。
+- .cloudbuild/build_pnpm.sh：旧版构建备份，包含已删除的 operation-map，只供查阅，不用于新构建。
