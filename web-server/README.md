@@ -13,7 +13,7 @@
 - 运行账户：smartit
 - Node.js 固定位置：/data01/nodejs/node-v22.23.5/bin/node
 
-生产配置中的磁盘路径由 web-server/config/production.js 根据配置文件位置计算，不通过环境变量覆盖。前端路由继续使用 Hash 路由；# 之后的内容由浏览器处理，不会发送给 HTTP 服务。缺少的页面和资源返回 404，不会返回一个兜底 HTML。
+生产配置中 ooverse 的静态目录和日志目录由 web-server/config/production.js 根据配置文件位置计算，外部项目目录则明确指定，不通过环境变量覆盖。前端路由继续使用 Hash 路由；# 之后的内容由浏览器处理，不会发送给 HTTP 服务。缺少的页面和资源返回 404，不会返回一个兜底 HTML。
 
 | URL 中的项目路径 | 发布目录 | 页面入口 |
 | --- | --- | --- |
@@ -22,6 +22,16 @@
 | /ooverse/ioc/ioc/ | ooverse/ioc/ioc/ | index.html、cost.html、asset.html、express.html |
 
 例如，https://host/esee-page/ooverse/cost-operation/cost-operation/#/roleSelect 在网关保留前缀或去掉前缀后，都能映射到对应页面。UAT 地址使用 /esee-pageC。operation-map 已删除，旧 URL 返回 404。
+
+## 外部静态项目 network-resource
+
+生产环境访问地址：`https://你的域名/esee-page/network-resource/`。网关将请求转发到 8165；保留完整路径或仅去掉 `/esee-page` 均可访问。省略末尾 `/` 时会相对重定向补齐。
+
+`externalStatic` 独立配置将 `/network-resource/` 映射到 `/data01/esee/nginx/html/esee-page/network-resource`，目录首页使用 `index.html`，子路径直接对应目录内文件。例如 `/esee-page/network-resource/assets/app.js` 对应该目录的 `assets/app.js`。
+
+外部项目和 `/data01/esee/nginx/html/esee-page/ooverse` 同级，由外部项目自行发布。web-server 只承接访问，复用现有压缩、缓存和访问日志；不构建、复制、删除或修改外部目录，也不为它配置入口清单、启动探测、定时探测或就绪检查。实际请求找不到文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
+
+外部目录尚未部署或被移除时，不影响本服务启动及 `/readyz`；文件后续放入目录即可访问，无需重启。共享配置中的 `externalStatic` 为空，本地不挂载替代目录。本次只指定上述生产目录，不配置另一个 UAT 外部目录。
 
 ## 构建、安装和部署
 

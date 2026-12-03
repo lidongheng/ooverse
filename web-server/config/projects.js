@@ -8,6 +8,8 @@ export const settings = {
   host: '0.0.0.0',
   port: 8165,
   mountPaths: ['/'],
+  // 本地不挂载外部项目，由生产配置明确指定目录。
+  externalStatic: [],
   headersTimeout: 15000,
   requestTimeout: 60000,
   keepAliveTimeout: 5000,

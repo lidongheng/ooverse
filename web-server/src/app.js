@@ -34,7 +34,9 @@ export function createApp(config, logger, state) {
     next();
   });
   router.use(compression());
-  const directoryPaths = new Set(['/admin/logs', ...config.projects.map((project) => project.prefix.slice(0, -1))]);
+  // 外部目录只参与请求映射；启动和就绪检查仍只读取 config.projects。
+  const staticDirectories = [...config.projects, ...config.externalStatic];
+  const directoryPaths = new Set(['/admin/logs', ...staticDirectories.map((project) => project.prefix.slice(0, -1))]);
   router.use((request, response, next) => {
     if (['GET', 'HEAD'].includes(request.method) && directoryPaths.has(request.path)) {
       const query = new URL(request.url, 'http://localhost').search;
@@ -67,7 +69,7 @@ export function createApp(config, logger, state) {
     dotfiles: 'deny',
     setHeaders: (response) => response.setHeader('Cache-Control', 'no-store')
   }));
-  for (const project of config.projects) {
+  for (const project of staticDirectories) {
     router.use(project.prefix.slice(0, -1), express.static(project.directory, {
       dotfiles: 'deny',
       setHeaders: (response, filename) => {

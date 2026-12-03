@@ -156,6 +156,63 @@ test('production double paths work with a preserved or stripped gateway prefix a
   expect(logger.application.error).not.toHaveBeenCalled();
 });
 
+test('external static files appear without restart and do not participate in readiness checks', async () => {
+  const { root, config } = await fixture();
+  const directory = path.join(root, 'network-resource');
+  config.mountPaths = ['/esee-page', '/'];
+  config.externalStatic = [{ prefix: '/network-resource/', directory }];
+  // 外部项目尚未部署，也必须能通过启动配置校验与就绪检查。
+  await validateConfig(config);
+  const logger = { access: { info: jest.fn() }, application: { error: jest.fn() } };
+  const client = request(createApp(config, logger, { ready: true }));
+  for (const prefix of ['/esee-page', '']) {
+    await client.get(`${prefix}/network-resource/`).expect(404);
+    await client.get(`${prefix}/readyz`).expect(200);
+  }
+
+  // 模拟外部项目独立发布；继续使用同一个 Express 实例，不重启。
+  await mkdir(path.join(directory, 'assets'), { recursive: true });
+  await mkdir(path.join(directory, 'empty'));
+  await writeFile(path.join(directory, 'index.html'), '<link rel="stylesheet" href="./assets/style.css"><script src="./assets/app.1234567890123.js"></script>');
+  await writeFile(path.join(directory, 'assets', 'style.css'), 'body { color: green; }');
+  await writeFile(path.join(directory, 'assets', 'app.1234567890123.js'), 'console.log(\'external\');\n'.repeat(1000));
+  await writeFile(path.join(directory, '.secret'), 'hidden');
+
+  for (const prefix of ['/esee-page', '']) {
+    const address = new URL(`${prefix}/network-resource`, 'https://example.com');
+    const redirect = await client.get(address.pathname).query({ example: '1' }).expect(301);
+    const redirected = new URL(redirect.headers.location, address);
+    expect(redirected.pathname).toBe(`${prefix}/network-resource/`);
+    expect(redirected.search).toBe('?example=1');
+    const page = await client.get(redirected.pathname).expect('Cache-Control', 'no-cache').expect(200);
+    for (const match of page.text.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      const resource = new URL(match[1], redirected);
+      const response = await client.get(resource.pathname).expect(200);
+      expect(response.headers['content-type']).not.toMatch(/text\/html/);
+    }
+    const resource = `${prefix}/network-resource/assets/app.1234567890123.js`;
+    const script = await client.get(resource).set('Accept-Encoding', 'gzip').expect(200);
+    expect(script.headers['content-encoding']).toBe('gzip');
+    expect(script.headers['cache-control']).toMatch(/immutable/);
+    await client.get(resource).set('If-None-Match', script.headers.etag).expect(304);
+    const head = await client.head(resource).expect(200);
+    expect(head.text).toBeUndefined();
+    for (const missing of ['missing.html', 'missing.js', 'some-route', '.secret', 'empty/']) {
+      await client.get(`${prefix}/network-resource/${missing}`).expect(404);
+    }
+    await client.get(`${prefix}/ooverse/cost-operation/`).expect(200);
+    await client.get(`${prefix}/admin/logs/`).expect(200);
+  }
+
+  // 外部发布删除资源时，同样不影响本服务就绪。
+  await rm(directory, { recursive: true });
+  await validateConfig(config);
+  await client.get('/esee-page/network-resource/').expect(404);
+  await client.get('/esee-page/readyz').expect(200);
+  expect(logger.access.info.mock.calls.some(([entry]) => entry.path.startsWith('/network-resource'))).toBe(true);
+  expect(logger.application.error).not.toHaveBeenCalled();
+});
+
 test('unpacked production configuration reads double project directories and shared logs without environment paths', async () => {
   const { root, config } = await fixture();
   const deployment = path.join(root, 'deployment');
@@ -182,6 +239,10 @@ test('unpacked production configuration reads double project directories and sha
     });
   }
   const { default: production } = await import(pathToFileURL(path.join(directory, 'production.js')).href);
+  expect(production.externalStatic).toEqual([{
+    prefix: '/network-resource/',
+    directory: '/data01/esee/nginx/html/esee-page/network-resource'
+  }]);
   expect(production.logDirectory).toBe(path.join(deployment, 'logs', path.sep));
   for (const project of production.projects) {
     expect(project.directory).toBe(path.join(packageDirectory, project.name, project.name, path.sep));
