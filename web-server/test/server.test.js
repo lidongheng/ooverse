@@ -213,9 +213,12 @@ test('external static files appear without restart and do not participate in rea
   expect(logger.application.error).not.toHaveBeenCalled();
 });
 
-test('unpacked production configuration reads double project directories and shared logs without environment paths', async () => {
+test.each([
+  ['other environments', 'html', 'esee-page'],
+  ['UAT', 'htmlC', 'esee-pageC']
+])('unpacked %s configuration reads sibling external files without environment paths', async (environment, htmlDirectory, pageDirectory) => {
   const { root, config } = await fixture();
-  const deployment = path.join(root, 'deployment');
+  const deployment = path.join(root, htmlDirectory, pageDirectory);
   const packageDirectory = path.join(deployment, 'ooverse');
   const serverDirectory = path.join(packageDirectory, 'web-server');
   const directory = path.join(serverDirectory, 'config');
@@ -241,7 +244,7 @@ test('unpacked production configuration reads double project directories and sha
   const { default: production } = await import(pathToFileURL(path.join(directory, 'production.js')).href);
   expect(production.externalStatic).toEqual([{
     prefix: '/network-resource/',
-    directory: '/data01/esee/nginx/html/esee-page/network-resource'
+    directory: path.join(deployment, 'network-resource', path.sep)
   }]);
   expect(production.logDirectory).toBe(path.join(deployment, 'logs', path.sep));
   for (const project of production.projects) {
@@ -253,6 +256,13 @@ test('unpacked production configuration reads double project directories and sha
   for (const prefix of ['/esee-page', '/esee-pageC']) {
     await client.get(`${prefix}/ooverse/cost-operation/cost-operation/`).expect(200);
   }
+  // 使用部署位置选出的同级目录；目录缺失不影响就绪，放入文件后立即可读。
+  await client.get(`/${pageDirectory}/readyz`).expect(200);
+  const externalDirectory = path.join(deployment, 'network-resource');
+  await mkdir(externalDirectory);
+  await writeFile(path.join(externalDirectory, 'index.html'), `<html>${environment}</html>`);
+  await client.get(`/${pageDirectory}/network-resource/index.html`).expect(200).expect(`<html>${environment}</html>`);
+  await client.get('/network-resource/index.html').expect(200).expect(`<html>${environment}</html>`);
 });
 
 test('reverse reader preserves UTF-8 across blocks and byte offsets', async () => {

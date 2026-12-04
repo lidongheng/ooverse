@@ -8,7 +8,8 @@ export default {
   // 外部项目自行发布；这里只映射请求，不参与入口文件检查。
   externalStatic: [{
     prefix: '/network-resource/',
-    directory: '/data01/esee/nginx/html/esee-page/network-resource'
+    // 与 ooverse 同级：UAT 随部署位置使用 htmlC/esee-pageC，其他环境使用 html/esee-page。
+    directory: fileURLToPath(new URL('../../../network-resource/', import.meta.url))
   }],
   // 宿主机固定解压到 部署根目录/ooverse，日志保存在部署根目录中。
   logDirectory: fileURLToPath(new URL('../../../logs/', import.meta.url)),
