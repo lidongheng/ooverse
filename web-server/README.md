@@ -105,7 +105,7 @@ Shell 守护脚本使用 nohup 脱离终端、用 flock 保证单实例。Node �
 - /admin/logs/：免登录日志查询网页。
 - /admin/api/logs：按日期、级别、分类、关键词和游标查询日志。
 
-日志由项目内的 src/logger.js 实现，以 JSON Lines 写入 logs/access.YYYY-MM-DD.log 和 logs/application.YYYY-MM-DD.log。日志统一使用 UTC 时间，网页按北京时间显示。单文件最多 50 MiB，每类保留 100 个归档，并清理 14 天前的归档。待写队列和单条日志有大小上限；日志写入失败会触发服务退出。
+日志由项目内的 src/logger.js 实现，以 JSON Lines 写入 logs/access.YYYY-MM-DD.log 和 logs/application.YYYY-MM-DD.log。access 日志对静态资源增加 `filePath` 绝对路径，包括 404 请求的目标路径；该字段由配置计算，不探测文件是否存在。日志统一使用 UTC 时间，网页按北京时间显示。单文件最多 50 MiB，每类保留 100 个归档，并清理 14 天前的归档。待写队列和单条日志有大小上限；日志写入失败会触发服务退出。
 
 日志页不需要登录，能访问 8165 的人都能读取日志。系统不记录请求体、Cookie、Authorization 或完整查询参数。日志内容按纯文本显示。
 

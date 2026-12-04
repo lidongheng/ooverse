@@ -209,7 +209,11 @@ test('external static files appear without restart and do not participate in rea
   await validateConfig(config);
   await client.get('/esee-page/network-resource/').expect(404);
   await client.get('/esee-page/readyz').expect(200);
-  expect(logger.access.info.mock.calls.some(([entry]) => entry.path.startsWith('/network-resource'))).toBe(true);
+  const accessEntries = logger.access.info.mock.calls.map(([entry]) => entry);
+  expect(accessEntries.some((entry) => entry.path.startsWith('/network-resource'))).toBe(true);
+  expect(accessEntries.find((entry) => entry.path === '/network-resource/missing.html')).toMatchObject({
+    filePath: path.join(directory, 'missing.html')
+  });
   expect(logger.application.error).not.toHaveBeenCalled();
 });
 

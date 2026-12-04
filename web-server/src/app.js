@@ -9,6 +9,7 @@ import { queryLogs } from './log-query.js';
 export function createApp(config, logger, state) {
   const app = express();
   const router = express.Router();
+  const staticDirectories = [...config.projects, ...config.externalStatic];
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
   router.use((request, response, next) => {
@@ -22,20 +23,40 @@ export function createApp(config, logger, state) {
     const started = process.hrtime.bigint();
     if (!request.path.startsWith('/admin/') && !['/healthz', '/readyz'].includes(request.path)) {
       response.once('finish', () => {
-        logger.access.info({
+        const entry = {
           requestId: request.requestId,
           method: request.method,
           path: request.path.slice(0, 2048),
           status: response.statusCode,
           durationMs: Number(process.hrtime.bigint() - started) / 1e6
+        };
+        const staticProject = staticDirectories.find((project) => {
+          const prefix = project.prefix.slice(0, -1);
+          return request.path === prefix || request.path.startsWith(`${prefix}/`);
         });
+        if (staticProject) {
+          try {
+            const prefix = staticProject.prefix.slice(0, -1);
+            const relativePath = decodeURIComponent(request.path.slice(prefix.length));
+            const directory = path.resolve(staticProject.directory);
+            let filePath = path.resolve(directory, `.${relativePath}`);
+            if (relativePath.endsWith('/') || filePath === directory) {
+              filePath = path.join(filePath, 'index.html');
+            }
+            if (filePath === directory || filePath.startsWith(`${directory}${path.sep}`)) {
+              entry.filePath = filePath;
+            }
+          } catch {
+            // 路径无法解码时只记录 URL，避免日志处理影响请求响应。
+          }
+        }
+        logger.access.info(entry);
       });
     }
     next();
   });
   router.use(compression());
   // 外部目录只参与请求映射；启动和就绪检查仍只读取 config.projects。
-  const staticDirectories = [...config.projects, ...config.externalStatic];
   const directoryPaths = new Set(['/admin/logs', ...staticDirectories.map((project) => project.prefix.slice(0, -1))]);
   router.use((request, response, next) => {
     if (['GET', 'HEAD'].includes(request.method) && directoryPaths.has(request.path)) {
