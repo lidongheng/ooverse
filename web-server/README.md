@@ -1,6 +1,6 @@
 # @ooverse/web-server
 
-这是一个 Express 静态文件服务，负责替代 Nginx 为三个前端项目提供已构建的网页文件，并提供免登录的日志查询页面。
+这是一个 Express 静态文件服务，负责替代 Nginx 为四个前端项目提供已构建的网页文件，并提供免登录的日志查询页面。
 
 ## 运行信息
 
@@ -23,22 +23,22 @@
 
 例如，https://host/esee-page/ooverse/cost-operation/cost-operation/#/roleSelect 在网关保留前缀或去掉前缀后，都能映射到对应页面。UAT 地址使用 /esee-pageC。operation-map 已删除，旧 URL 返回 404。
 
-## 外部静态项目 network-resource
+## 外部静态项目 network_resource
 
-生产环境访问地址：`https://你的域名/esee-page/network-resource/`。网关将请求转发到 8165；保留完整路径或仅去掉 `/esee-page` 均可访问。省略末尾 `/` 时会相对重定向补齐。
+生产环境访问地址：`https://你的域名/esee-page/network_resource/`。网关将请求转发到 8165；保留完整路径或仅去掉 `/esee-page` 均可访问。省略末尾 `/` 时会相对重定向补齐。
 
-`externalStatic` 将 `/network-resource/` 映射到 ooverse 同级的 `network-resource/`，随应用的实际部署目录区分环境，不根据访问 URL 切换磁盘目录：
+`externalStatic` 将 `/network_resource/` 映射到 ooverse 同级的 `network_resource/`，随应用的实际部署目录区分环境，不根据访问 URL 切换磁盘目录：
 
 | 环境 | ooverse 部署目录 | 外部项目目录 | 访问路径 |
 | --- | --- | --- | --- |
-| UAT | /data01/esee/nginx/htmlC/esee-pageC/ooverse/ | /data01/esee/nginx/htmlC/esee-pageC/network-resource/ | /esee-pageC/network-resource/index.html |
-| 其他环境 | /data01/esee/nginx/html/esee-page/ooverse/ | /data01/esee/nginx/html/esee-page/network-resource/ | /esee-page/network-resource/index.html |
+| UAT | /data01/esee/nginx/htmlC/esee-pageC/ooverse/ | /data01/esee/nginx/htmlC/esee-pageC/network_resource/ | /esee-pageC/network_resource/index.html |
+| 其他环境 | /data01/esee/nginx/html/esee-page/ooverse/ | /data01/esee/nginx/html/esee-page/network_resource/ | /esee-page/network_resource/index.html |
 
-目录首页使用 `index.html`，子路径直接对应目录内文件。例如 `/esee-page/network-resource/assets/app.js` 对应其他环境外部目录中的 `assets/app.js`。
+目录首页使用 `index.html`，子路径直接对应目录内文件。例如 `/esee-page/network_resource/assets/app.js` 对应其他环境外部目录中的 `assets/app.js`。
 
-外部项目和 `/data01/esee/nginx/html/esee-page/ooverse` 同级，由外部项目自行发布。web-server 只承接访问，复用现有压缩、缓存和访问日志；不构建、复制、删除或修改外部目录，也不为它配置入口清单、启动探测、定时探测或就绪检查。实际请求找不到文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
+network_resource 源码现由本仓库管理，当前为 Vue 3.5 模板。统一构建和发布后，静态产物仍位于 ooverse 同级。部署脚本在停止旧服务前检查 network_resource/index.html；Express 的启动与 /readyz 入口检查仍仅针对 projects 中的三个项目。静态请求缺少文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
 
-外部目录尚未部署或被移除时，不影响本服务启动及 `/readyz`；文件后续放入目录即可访问，无需重启。共享配置中的 `externalStatic` 为空，本地不挂载替代目录。
+本地先构建 network_resource，再通过 `/network_resource/` 访问 `network_resource/dist/network_resource/`。
 
 ## 构建、安装和部署
 
@@ -54,7 +54,7 @@
 PROFILE=prod sh .cloudbuild/build.sh
 ~~~
 
-PROFILE 支持 sit、uat、prod，分别选择 build:sit、build:uat、build。构建会校验分片、重组 Node.js 归档、构建三个前端、安装 web-server 生产依赖，并生成完整的 ooverse.zip。完整 zip 手工上传，不需要再次分片。
+PROFILE 支持 sit、uat、prod，分别选择 build:sit、build:uat、build。构建会校验分片、重组 Node.js 归档、构建四个前端、安装 web-server 生产依赖，并生成完整的 ooverse.zip。完整 zip 手工上传，不需要再次分片。
 
 目前仓库没有 Node.js 离线包或分片；拿到实际安装包并生成分片之前，主构建脚本会明确失败，不会下载或制作替代包。
 
@@ -79,7 +79,7 @@ sh /var/www/html/esee-page/ooverse/deploy.sh /upload/ooverse.zip /var/www/html/e
 sh /var/www/htmlC/esee-pageC/ooverse/deploy.sh /upload/ooverse.zip /var/www/htmlC/esee-pageC
 ~~~
 
-UAT 示例部署根目录为 /var/www/htmlC/esee-pageC。部署目录固定，不带版本号；.incoming/ 只用于解压和校验新包，随后直接替换 ooverse/。替换后失败需要人工修正并重新部署，不自动回滚。日志、运行状态和守护脚本位于应用目录之外。
+UAT 示例部署根目录为 /var/www/htmlC/esee-pageC。部署目录固定，不带版本号；.incoming/ 只用于解压和校验新包，随后分别替换同级的 ooverse/ 与 network_resource/。替换后失败需要人工修正并重新部署，不自动回滚。日志、运行状态和守护脚本位于应用目录之外。
 
 如果目标机仍在运行旧 PM2 服务，首次迁移前先用原来的 PM2 管理方式人工停止它。新部署脚本不会调用 PM2；如果 8165 仍被占用，新服务不能就绪，需要人工释放端口后重新启动。
 
@@ -131,3 +131,5 @@ npm test
 - .cloudbuild/service.sh：nohup + flock 守护和服务控制。
 - .cloudbuild/split.ps1：离线 Node.js 安装包切片工具。
 - .cloudbuild/build_pnpm.sh：旧版构建备份，包含已删除的 operation-map，只供查阅，不用于新构建。
+
+迁移首次发布须备份原 network_resource 目录，并使用新 ZIP 解压出的 ooverse/deploy.sh；旧版部署脚本不会安装新增的同级目录。模板发布将替换现有静态内容，不代表原业务已迁移。详细命令见 .cloudbuild/README.md。

@@ -28,39 +28,48 @@ fi
 echo '1. 合并并校验 Node 离线安装包'
 node .cloudbuild/merge-node.cjs
 
-echo '2. 安装依赖并构建三个前端'
+echo '2. 安装依赖并构建四个前端'
 npm install --prefix cost-operation --include=dev --package-lock=false
 npm install --prefix digital-map-cost --include=dev --package-lock=false
 npm install --prefix ioc --include=dev --package-lock=false
+npm install --prefix network_resource --include=dev --package-lock=false --no-save
 npm --prefix cost-operation run "$BUILD_SCRIPT"
 npm --prefix digital-map-cost run "$BUILD_SCRIPT"
 npm --prefix ioc run "$BUILD_SCRIPT"
+npm --prefix network_resource run "$BUILD_SCRIPT"
 
 echo '3. 整理前端产物'
-rm -rf ooverse
-mkdir -p ooverse/cost-operation/cost-operation
-mkdir -p ooverse/digital-map-cost/digital-map-cost
-mkdir -p ooverse/ioc/ioc
-cp -R cost-operation/dist/cost-operation/. ooverse/cost-operation/cost-operation/
-cp -R digital-map-cost/dist/digital-map-cost/. ooverse/digital-map-cost/digital-map-cost/
-cp -R ioc/dist/ioc/. ooverse/ioc/ioc/
+# 打包目录与源码隔离，network_resource/ 始终只存放源码。
+rm -rf .cloudbuild/package
+mkdir -p .cloudbuild/package/network_resource
+cp -R network_resource/dist/network_resource/. .cloudbuild/package/network_resource/
+if [ ! -f .cloudbuild/package/network_resource/index.html ]; then
+  echo '缺少 network_resource/index.html'
+  exit 1
+fi
+mkdir -p .cloudbuild/package/ooverse/cost-operation/cost-operation
+mkdir -p .cloudbuild/package/ooverse/digital-map-cost/digital-map-cost
+mkdir -p .cloudbuild/package/ooverse/ioc/ioc
+cp -R cost-operation/dist/cost-operation/. .cloudbuild/package/ooverse/cost-operation/cost-operation/
+cp -R digital-map-cost/dist/digital-map-cost/. .cloudbuild/package/ooverse/digital-map-cost/digital-map-cost/
+cp -R ioc/dist/ioc/. .cloudbuild/package/ooverse/ioc/ioc/
 
 echo '4. 安装 web-server 生产依赖'
-mkdir -p ooverse/web-server
-cp web-server/package.json ooverse/web-server/
-cp -R web-server/src web-server/config web-server/public ooverse/web-server/
-npm install --prefix ooverse/web-server --workspaces=false --omit=dev --package-lock=false --ignore-scripts
-node ooverse/web-server/src/server.js --config ooverse/web-server/config/production.js --check
+mkdir -p .cloudbuild/package/ooverse/web-server
+cp web-server/package.json .cloudbuild/package/ooverse/web-server/
+cp -R web-server/src web-server/config web-server/public .cloudbuild/package/ooverse/web-server/
+npm install --prefix .cloudbuild/package/ooverse/web-server --workspaces=false --omit=dev --package-lock=false --ignore-scripts
+node .cloudbuild/package/ooverse/web-server/src/server.js --config .cloudbuild/package/ooverse/web-server/config/production.js --check
 
 echo '5. 放入部署脚本和 Node 离线安装包'
-mkdir -p ooverse/runtime
-cp .cloudbuild/deploy.sh .cloudbuild/service.sh ooverse/
-cp .cloudbuild/install-node.sh ooverse/runtime/
-cp .cloudbuild/offline-node/node-v22.23.5-linux-x64.tar.xz.manifest.json ooverse/runtime/
-cp .cloudbuild/node-runtime/node-v22.23.5-linux-x64.tar.xz* ooverse/runtime/
+mkdir -p .cloudbuild/package/ooverse/runtime
+cp .cloudbuild/deploy.sh .cloudbuild/service.sh .cloudbuild/package/ooverse/
+cp .cloudbuild/install-node.sh .cloudbuild/package/ooverse/runtime/
+cp .cloudbuild/offline-node/node-v22.23.5-linux-x64.tar.xz.manifest.json .cloudbuild/package/ooverse/runtime/
+cp .cloudbuild/node-runtime/node-v22.23.5-linux-x64.tar.xz* .cloudbuild/package/ooverse/runtime/
 
 echo '6. 打包'
 rm -f ooverse.zip
-zip -r ooverse.zip ooverse
+(cd .cloudbuild/package && zip -r ../../ooverse.zip ooverse network_resource)
 rm -rf .cloudbuild/node-runtime
 echo '构建完成，请上传 ooverse.zip'

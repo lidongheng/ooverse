@@ -61,6 +61,11 @@ unpack_package() {
   rm -rf "$ROOT/.incoming"
   mkdir -p "$ROOT/.incoming"
   unzip -q "$ZIP" -d "$ROOT/.incoming"
+  # 两个发布目录必须完整，缺少模板入口时不能停止仍在运行的旧服务。
+  if [ ! -d "$ROOT/.incoming/ooverse" ] || [ ! -f "$ROOT/.incoming/network_resource/index.html" ]; then
+    echo '发布包必须包含 ooverse/ 和 network_resource/index.html'
+    exit 1
+  fi
   "$NODE" "$ROOT/.incoming/ooverse/web-server/src/server.js" \
     --config "$ROOT/.incoming/ooverse/web-server/config/production.js" --check
 }
@@ -76,6 +81,9 @@ replace_package() {
   echo '3. 替换应用，日志和运行目录不删除'
   rm -rf "$ROOT/ooverse"
   mv "$ROOT/.incoming/ooverse" "$ROOT/ooverse"
+  # 完整替换同级静态目录，清除上个版本遗留的资源。
+  rm -rf "$ROOT/network_resource"
+  mv "$ROOT/.incoming/network_resource" "$ROOT/network_resource"
   rmdir "$ROOT/.incoming"
   mkdir -p "$ROOT/supervisor"
   cp "$ROOT/ooverse/service.sh" "$ROOT/supervisor/service.sh"
@@ -85,7 +93,7 @@ start_new_service() {
   echo '4. 启动服务并等待就绪'
   # 不让后台守护进程继承部署锁。
   sh "$ROOT/supervisor/service.sh" start "$ROOT" 8>&-
-  echo "部署完成：$ROOT/ooverse，端口 8165"
+  echo "部署完成：$ROOT/ooverse 和 $ROOT/network_resource，端口 8165"
 }
 
 # 发布顺序集中在这里，按函数名即可看懂每一步。

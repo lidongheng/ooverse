@@ -158,15 +158,15 @@ test('production double paths work with a preserved or stripped gateway prefix a
 
 test('external static files appear without restart and do not participate in readiness checks', async () => {
   const { root, config } = await fixture();
-  const directory = path.join(root, 'network-resource');
+  const directory = path.join(root, 'network_resource');
   config.mountPaths = ['/esee-page', '/'];
-  config.externalStatic = [{ prefix: '/network-resource/', directory }];
+  config.externalStatic = [{ prefix: '/network_resource/', directory }];
   // 外部项目尚未部署，也必须能通过启动配置校验与就绪检查。
   await validateConfig(config);
   const logger = { access: { info: jest.fn() }, application: { error: jest.fn() } };
   const client = request(createApp(config, logger, { ready: true }));
   for (const prefix of ['/esee-page', '']) {
-    await client.get(`${prefix}/network-resource/`).expect(404);
+    await client.get(`${prefix}/network_resource/`).expect(404);
     await client.get(`${prefix}/readyz`).expect(200);
   }
 
@@ -179,10 +179,10 @@ test('external static files appear without restart and do not participate in rea
   await writeFile(path.join(directory, '.secret'), 'hidden');
 
   for (const prefix of ['/esee-page', '']) {
-    const address = new URL(`${prefix}/network-resource`, 'https://example.com');
+    const address = new URL(`${prefix}/network_resource`, 'https://example.com');
     const redirect = await client.get(address.pathname).query({ example: '1' }).expect(301);
     const redirected = new URL(redirect.headers.location, address);
-    expect(redirected.pathname).toBe(`${prefix}/network-resource/`);
+    expect(redirected.pathname).toBe(`${prefix}/network_resource/`);
     expect(redirected.search).toBe('?example=1');
     const page = await client.get(redirected.pathname).expect('Cache-Control', 'no-cache').expect(200);
     for (const match of page.text.matchAll(/(?:src|href)="([^"]+)"/g)) {
@@ -190,7 +190,7 @@ test('external static files appear without restart and do not participate in rea
       const response = await client.get(resource.pathname).expect(200);
       expect(response.headers['content-type']).not.toMatch(/text\/html/);
     }
-    const resource = `${prefix}/network-resource/assets/app.1234567890123.js`;
+    const resource = `${prefix}/network_resource/assets/app.1234567890123.js`;
     const script = await client.get(resource).set('Accept-Encoding', 'gzip').expect(200);
     expect(script.headers['content-encoding']).toBe('gzip');
     expect(script.headers['cache-control']).toMatch(/immutable/);
@@ -198,7 +198,7 @@ test('external static files appear without restart and do not participate in rea
     const head = await client.head(resource).expect(200);
     expect(head.text).toBeUndefined();
     for (const missing of ['missing.html', 'missing.js', 'some-route', '.secret', 'empty/']) {
-      await client.get(`${prefix}/network-resource/${missing}`).expect(404);
+      await client.get(`${prefix}/network_resource/${missing}`).expect(404);
     }
     await client.get(`${prefix}/ooverse/cost-operation/`).expect(200);
     await client.get(`${prefix}/admin/logs/`).expect(200);
@@ -207,11 +207,11 @@ test('external static files appear without restart and do not participate in rea
   // 外部发布删除资源时，同样不影响本服务就绪。
   await rm(directory, { recursive: true });
   await validateConfig(config);
-  await client.get('/esee-page/network-resource/').expect(404);
+  await client.get('/esee-page/network_resource/').expect(404);
   await client.get('/esee-page/readyz').expect(200);
   const accessEntries = logger.access.info.mock.calls.map(([entry]) => entry);
-  expect(accessEntries.some((entry) => entry.path.startsWith('/network-resource'))).toBe(true);
-  expect(accessEntries.find((entry) => entry.path === '/network-resource/missing.html')).toMatchObject({
+  expect(accessEntries.some((entry) => entry.path.startsWith('/network_resource'))).toBe(true);
+  expect(accessEntries.find((entry) => entry.path === '/network_resource/missing.html')).toMatchObject({
     filePath: path.join(directory, 'missing.html')
   });
   expect(logger.application.error).not.toHaveBeenCalled();
@@ -247,8 +247,8 @@ test.each([
   }
   const { default: production } = await import(pathToFileURL(path.join(directory, 'production.js')).href);
   expect(production.externalStatic).toEqual([{
-    prefix: '/network-resource/',
-    directory: path.join(deployment, 'network-resource', path.sep)
+    prefix: '/network_resource/',
+    directory: path.join(deployment, 'network_resource', path.sep)
   }]);
   expect(production.logDirectory).toBe(path.join(deployment, 'logs', path.sep));
   for (const project of production.projects) {
@@ -262,11 +262,11 @@ test.each([
   }
   // 使用部署位置选出的同级目录；目录缺失不影响就绪，放入文件后立即可读。
   await client.get(`/${pageDirectory}/readyz`).expect(200);
-  const externalDirectory = path.join(deployment, 'network-resource');
+  const externalDirectory = path.join(deployment, 'network_resource');
   await mkdir(externalDirectory);
   await writeFile(path.join(externalDirectory, 'index.html'), `<html>${environment}</html>`);
-  await client.get(`/${pageDirectory}/network-resource/index.html`).expect(200).expect(`<html>${environment}</html>`);
-  await client.get('/network-resource/index.html').expect(200).expect(`<html>${environment}</html>`);
+  await client.get(`/${pageDirectory}/network_resource/index.html`).expect(200).expect(`<html>${environment}</html>`);
+  await client.get('/network_resource/index.html').expect(200).expect(`<html>${environment}</html>`);
 });
 
 test('reverse reader preserves UTF-8 across blocks and byte offsets', async () => {

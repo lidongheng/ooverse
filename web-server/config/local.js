@@ -3,6 +3,10 @@ import { projects, settings } from './projects.js';
 
 export default {
   ...settings,
+  externalStatic: [{
+    prefix: '/network_resource/',
+    directory: fileURLToPath(new URL('../../network_resource/dist/network_resource/', import.meta.url))
+  }],
   logDirectory: fileURLToPath(new URL('../logs/', import.meta.url)),
   projects: projects.map((project) => ({
     ...project,

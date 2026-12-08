@@ -4,6 +4,7 @@ packages:
   - ioc
   - cost-operation
   - web-server
+  - network_resource
 allowBuilds:
   core-js: false
   cwebp-bin: false

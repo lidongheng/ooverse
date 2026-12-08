@@ -286,6 +286,49 @@ importers:
         specifier: 7.1.4
         version: 7.1.4
 
+  network_resource:
+    dependencies:
+      core-js:
+        specifier: ^3.8.3
+        version: 3.49.0
+      echarts:
+        specifier: 6.0.0
+        version: 6.0.0
+      element-plus:
+        specifier: 2.14.3
+        version: 2.14.3(vue@3.5.11(typescript@5.7.3))
+      vue:
+        specifier: 3.5.11
+        version: 3.5.11(typescript@5.7.3)
+      vue-router:
+        specifier: 4.6.4
+        version: 4.6.4(vue@3.5.11(typescript@5.7.3))
+    devDependencies:
+      '@vue/cli-plugin-babel':
+        specifier: 5.0.8
+        version: 5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))(core-js@3.49.0)(postcss@8.5.25)(vue@3.5.11(typescript@5.7.3))
+      '@vue/cli-plugin-router':
+        specifier: 5.0.8
+        version: 5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))
+      '@vue/cli-service':
+        specifier: 5.0.8
+        version: 5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1)
+      compression-webpack-plugin:
+        specifier: 10.0.0
+        version: 10.0.0(webpack@5.108.4(postcss@8.5.25))
+      less:
+        specifier: ^4.0.0
+        version: 4.6.7
+      less-loader:
+        specifier: ^8.0.0
+        version: 8.1.1(less@4.6.7)(webpack@5.108.4(postcss@8.5.25))
+      postcss:
+        specifier: 8.5.25
+        version: 8.5.25
+      typescript:
+        specifier: ~5.7.0
+        version: 5.7.3
+
 packages:
   '@achrinza/node-ipc@9.2.10':
     resolution: {integrity: sha512-rCkw57K82y1XA9KwBmuMrupFQr9VOS4Rn77vW2UD2j0+HjlP/npSON9COkUIfocd95B4wv5EpfWMr6lGD4lN3A==}
@@ -7129,6 +7172,47 @@ packages:
 
   zrender@6.0.0:
     resolution: {integrity: sha512-41dFXEEXuJpNecuUQq6JlbybmnHaqqpGlbH1yxnA5V9MMP4SbohSVZsJIwz+zdjQXSSlR1Vc34EgH1zxyTDvhg==}
+
+  '@vue/cli-plugin-babel@5.0.8':
+    resolution: {integrity: sha512-a4qqkml3FAJ3auqB2kN2EMPocb/iu0ykeELwed+9B1c1nQ1HKgslKMHMPavYx3Cd/QAx2mBD4hwKBqZXEI/CsQ==}
+    peerDependencies:
+      '@vue/cli-service': ^3.0.0 || ^4.0.0 || ^5.0.0-0
+
+  '@vue/cli-plugin-router@5.0.8':
+    resolution: {integrity: sha512-Gmv4dsGdAsWPqVijz3Ux2OS2HkMrWi1ENj2cYL75nUeL+Xj5HEstSqdtfZ0b1q9NCce+BFB6QnHfTBXc/fCvMg==}
+    peerDependencies:
+      '@vue/cli-service': ^3.0.0 || ^4.0.0 || ^5.0.0-0
+
+  '@vue/cli-service@5.0.8':
+    resolution: {integrity: sha512-nV7tYQLe7YsTtzFrfOMIHc5N2hp5lHG2rpYr0aNja9rNljdgcPZLyQRb2YRivTHqTv7lI962UXFURcpStHgyFw==}
+    engines: {node: ^12.0.0 || >= 14.0.0}
+    hasBin: true
+    peerDependencies:
+      cache-loader: '*'
+      less-loader: '*'
+      pug-plain-loader: '*'
+      raw-loader: '*'
+      sass-loader: '*'
+      stylus-loader: '*'
+      vue-template-compiler: ^2.0.0
+      webpack-sources: '*'
+    peerDependenciesMeta:
+      cache-loader:
+        optional: true
+      less-loader:
+        optional: true
+      pug-plain-loader:
+        optional: true
+      raw-loader:
+        optional: true
+      sass-loader:
+        optional: true
+      stylus-loader:
+        optional: true
+      vue-template-compiler:
+        optional: true
+      webpack-sources:
+        optional: true
 
 snapshots:
   '@achrinza/node-ipc@9.2.10':
@@ -15698,3 +15782,259 @@ snapshots:
   zrender@6.0.0:
     dependencies:
       tslib: 2.3.0
+
+  '@vue/cli-plugin-babel@5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))(core-js@3.49.0)(postcss@8.5.25)(vue@3.5.11(typescript@5.7.3))':
+    dependencies:
+      '@babel/core': 7.23.6
+      '@vue/babel-preset-app': 5.0.9(@babel/core@7.23.6)(core-js@3.49.0)(vue@3.5.11(typescript@5.7.3))
+      '@vue/cli-service': 5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1)
+      '@vue/cli-shared-utils': 5.0.9
+      babel-loader: 8.4.1(@babel/core@7.23.6)(webpack@5.108.4(postcss@8.5.25))
+      thread-loader: 3.0.4(webpack@5.108.4(postcss@8.5.25))
+      webpack: 5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - clean-css
+      - core-js
+      - cssnano
+      - csso
+      - encoding
+      - esbuild
+      - html-minifier-terser
+      - lightningcss
+      - postcss
+      - supports-color
+      - uglify-js
+      - vue
+      - webpack-cli
+
+  '@vue/cli-plugin-router@5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))':
+    dependencies:
+      '@vue/cli-service': 5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1)
+      '@vue/cli-shared-utils': 5.0.9
+    transitivePeerDependencies:
+      - encoding
+
+  '@vue/cli-plugin-vuex@5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))':
+    dependencies:
+      '@vue/cli-service': 5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1)
+
+  '@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1)':
+    dependencies:
+      '@babel/helper-compilation-targets': 7.29.7
+      '@soda/friendly-errors-webpack-plugin': 1.8.1(webpack@5.108.4(postcss@8.5.25))
+      '@soda/get-current-script': 1.0.2
+      '@types/minimist': 1.2.5
+      '@vue/cli-overlay': 5.0.9
+      '@vue/cli-plugin-router': 5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))
+      '@vue/cli-plugin-vuex': 5.0.8(@vue/cli-service@5.0.8(@vue/compiler-sfc@3.5.39)(less-loader@8.1.1(less@4.6.7)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(vue@3.5.11(typescript@5.7.3))(webpack-sources@3.5.1))
+      '@vue/cli-shared-utils': 5.0.9
+      '@vue/component-compiler-utils': 3.3.0(lodash@4.18.1)
+      '@vue/vue-loader-v15': vue-loader@15.11.1(@vue/compiler-sfc@3.5.39)(css-loader@6.11.0(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)))(lodash@4.18.1)(prettier@3.9.6)(webpack@5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25))
+      '@vue/web-component-wrapper': 1.3.0
+      acorn: 8.17.0
+      acorn-walk: 8.3.5
+      address: 1.2.2
+      autoprefixer: 10.5.2(postcss@8.5.25)
+      browserslist: 4.28.6
+      case-sensitive-paths-webpack-plugin: 2.4.0
+      cli-highlight: 2.1.11
+      clipboardy: 2.3.0
+      cliui: 7.0.4
+      copy-webpack-plugin: 9.1.0(webpack@5.108.4(postcss@8.5.25))
+      css-loader: 6.11.0(webpack@5.108.4(postcss@8.5.25))
+      css-minimizer-webpack-plugin: 3.4.1(webpack@5.108.4(postcss@8.5.25))
+      cssnano: 5.1.15(postcss@8.5.25)
+      debug: 4.4.3
+      default-gateway: 6.0.3
+      dotenv: 10.0.0
+      dotenv-expand: 5.1.0
+      fs-extra: 9.1.0
+      globby: 11.1.0
+      hash-sum: 2.0.0
+      html-webpack-plugin: 5.6.7(webpack@5.108.4(postcss@8.5.25))
+      is-file-esm: 1.0.0
+      launch-editor-middleware: 2.14.1
+      lodash.defaultsdeep: 4.6.1
+      lodash.mapvalues: 4.6.0
+      mini-css-extract-plugin: 2.10.2(webpack@5.108.4(postcss@8.5.25))
+      minimist: 1.2.8
+      module-alias: 2.3.4
+      portfinder: 1.0.38
+      postcss: 8.5.25
+      postcss-loader: 6.2.1(postcss@8.5.25)(webpack@5.108.4(postcss@8.5.25))
+      progress-webpack-plugin: 1.0.16(webpack@5.108.4(postcss@8.5.25))
+      ssri: 8.0.1
+      terser-webpack-plugin: 5.6.1(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)(webpack@5.108.4(postcss@8.5.25))
+      thread-loader: 3.0.4(webpack@5.108.4(postcss@8.5.25))
+      vue-loader: 17.4.2(@vue/compiler-sfc@3.5.39)(vue@3.5.11(typescript@5.7.3))(webpack@5.108.4(postcss@8.5.25))
+      vue-style-loader: 4.1.3
+      webpack: 5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)
+      webpack-bundle-analyzer: 4.10.2
+      webpack-chain: 6.5.1
+      webpack-dev-server: 4.15.2(debug@4.4.3)(webpack@5.108.4(postcss@8.5.25))
+      webpack-merge: 5.10.0
+      webpack-virtual-modules: 0.4.6
+      whatwg-fetch: 3.6.20
+    optionalDependencies:
+      less-loader: 8.1.1(less@4.6.7)(webpack@5.108.4(postcss@8.5.25))
+      webpack-sources: 3.5.1
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@parcel/css'
+      - '@rspack/core'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - '@vue/compiler-sfc'
+      - arc-templates
+      - atpl
+      - babel-core
+      - bracket-template
+      - bufferutil
+      - clean-css
+      - coffee-script
+      - csso
+      - dot
+      - dust
+      - dustjs-helpers
+      - dustjs-linkedin
+      - eco
+      - ect
+      - ejs
+      - encoding
+      - esbuild
+      - haml-coffee
+      - hamlet
+      - hamljs
+      - handlebars
+      - hogan.js
+      - html-minifier-terser
+      - htmling
+      - jade
+      - jazz
+      - jqtpl
+      - just
+      - lightningcss
+      - liquid-node
+      - liquor
+      - lodash
+      - marko
+      - mote
+      - mustache
+      - nunjucks
+      - plates
+      - prettier
+      - pug
+      - qejs
+      - ractive
+      - razor-tmpl
+      - react
+      - react-dom
+      - slm
+      - squirrelly
+      - supports-color
+      - swig
+      - swig-templates
+      - teacup
+      - templayed
+      - then-jade
+      - then-pug
+      - tinyliquid
+      - toffee
+      - twig
+      - twing
+      - uglify-js
+      - underscore
+      - utf-8-validate
+      - vash
+      - velocityjs
+      - vue
+      - walrus
+      - webpack-cli
+      - whiskers
+
+  unplugin-vue-components@28.8.0(@babel/parser@7.29.15)(vue@3.5.11(typescript@5.7.3)):
+    dependencies:
+      chokidar: 3.6.0
+      debug: 4.4.3
+      local-pkg: 1.2.1
+      magic-string: 0.30.21
+      mlly: 1.8.2
+      tinyglobby: 0.2.17
+      unplugin: 2.3.11
+      unplugin-utils: 0.2.5
+      vue: 3.5.11(typescript@5.7.3)
+    optionalDependencies:
+      '@babel/parser': 7.29.15
+    transitivePeerDependencies:
+      - supports-color
+
+  vue-loader@15.11.1(@vue/compiler-sfc@3.5.39)(css-loader@6.11.0(webpack@5.108.4(postcss@8.5.25)))(lodash@4.18.1)(webpack@5.108.4(postcss@8.5.25)):
+    dependencies:
+      '@vue/component-compiler-utils': 3.3.0(lodash@4.18.1)
+      css-loader: 6.11.0(webpack@5.108.4(postcss@8.5.25))
+      hash-sum: 1.0.2
+      loader-utils: 1.4.2
+      vue-hot-reload-api: 2.3.4
+      vue-style-loader: 4.1.3
+      webpack: 5.108.4(cssnano@5.1.15(postcss@8.5.25))(postcss@8.5.25)
+    optionalDependencies:
+      '@vue/compiler-sfc': 3.5.39
+    transitivePeerDependencies:
+      - arc-templates
+      - atpl
+      - babel-core
+      - bracket-template
+      - coffee-script
+      - dot
+      - dust
+      - dustjs-helpers
+      - dustjs-linkedin
+      - eco
+      - ect
+      - ejs
+      - haml-coffee
+      - hamlet
+      - hamljs
+      - handlebars
+      - hogan.js
+      - htmling
+      - jade
+      - jazz
+      - jqtpl
+      - just
+      - liquid-node
+      - liquor
+      - lodash
+      - marko
+      - mote
+      - mustache
+      - nunjucks
+      - plates
+      - pug
+      - qejs
+      - ractive
+      - razor-tmpl
+      - react
+      - react-dom
+      - slm
+      - squirrelly
+      - swig
+      - swig-templates
+      - teacup
+      - templayed
+      - then-jade
+      - then-pug
+      - tinyliquid
+      - toffee
+      - twig
+      - twing
+      - underscore
+      - vash
+      - velocityjs
+      - walrus
+      - whiskers
