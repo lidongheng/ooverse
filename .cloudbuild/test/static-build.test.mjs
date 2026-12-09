@@ -9,7 +9,7 @@ import { createApp } from '../../web-server/src/app.js';
 
 const require = createRequire(new URL('../../web-server/package.json', import.meta.url));
 const request = require('supertest');
-const built = new URL('../../network_resource/dist/network_resource/', import.meta.url);
+const built = new URL('../../ndop-ops-console/dist/network_resource/', import.meta.url);
 
 for (const environment of ['html/esee-page', 'htmlC/esee-pageC']) {
   test(`real build HTML, JS, CSS and logs: ${environment}`, async (t) => {

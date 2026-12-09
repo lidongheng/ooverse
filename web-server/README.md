@@ -36,9 +36,9 @@
 
 目录首页使用 `index.html`，子路径直接对应目录内文件。例如 `/esee-page/network_resource/assets/app.js` 对应其他环境外部目录中的 `assets/app.js`。
 
-network_resource 源码现由本仓库管理，当前为 Vue 3.5 模板。统一构建和发布后，静态产物仍位于 ooverse 同级。部署脚本在停止旧服务前检查 network_resource/index.html；Express 的启动与 /readyz 入口检查仍仅针对 projects 中的三个项目。静态请求缺少文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
+network_resource 源码位于本仓库 ndop-ops-console/，当前为 Vue 3.5 模板。统一构建和发布后，静态产物仍位于 ooverse 同级。部署脚本在停止旧服务前检查 network_resource/index.html；Express 的启动与 /readyz 入口检查仍仅针对 projects 中的三个项目。静态请求缺少文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
 
-本地先构建 network_resource，再通过 `/network_resource/` 访问 `network_resource/dist/network_resource/`。
+本地先构建 ndop-ops-console，再通过 `/network_resource/` 访问 `ndop-ops-console/dist/network_resource/`。
 
 ## 构建、安装和部署
 

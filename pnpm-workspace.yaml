@@ -4,7 +4,7 @@ packages:
   - ioc
   - cost-operation
   - web-server
-  - network_resource
+  - ndop-ops-console
 allowBuilds:
   core-js: false
   cwebp-bin: false

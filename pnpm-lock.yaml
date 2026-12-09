@@ -286,7 +286,7 @@ importers:
         specifier: 7.1.4
         version: 7.1.4
 
-  network_resource:
+  ndop-ops-console:
     dependencies:
       core-js:
         specifier: ^3.8.3

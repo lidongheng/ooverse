@@ -6,7 +6,7 @@ build.sh 按步骤直接执行；其他当前脚本使用函数组织逻辑，�
 
 ## Express 服务发布
 
-构建机使用 Linux x64、Node.js 22.23.5 和 npm。它构建 cost-operation、digital-map-cost、ioc、network_resource，并将 web-server 和生产依赖放入完整的 ooverse.zip。宿主机不执行 npm install。
+构建机使用 Linux x64、Node.js 22.23.5 和 npm。它构建 cost-operation、digital-map-cost、ioc、ndop-ops-console，并将 web-server 和生产依赖放入完整的 ooverse.zip。宿主机不执行 npm install。
 
 ### Node.js 离线包切片
 
@@ -34,7 +34,7 @@ build.sh 按 6 个步骤顺序执行。分片合并和哈希校验由 merge-node
 
 缺少分片或分片损坏时构建会失败，不会下载或伪造 Node 安装包。完整 ooverse.zip 手工上传，不分片。
 
-打包临时目录为 .cloudbuild/package/，与 network_resource 源码隔离，不再使用仓库根目录 ooverse/ 整理 Express 产物。ZIP 顶层同时包含 ooverse/ 和 network_resource/；network_resource/ 仅包含构建后的静态文件。
+打包临时目录为 .cloudbuild/package/，与 ndop-ops-console 源码隔离，不再使用仓库根目录 ooverse/ 整理 Express 产物。ZIP 顶层同时包含 ooverse/ 和 network_resource/；network_resource/ 仅包含构建后的静态文件。
 
 产物结构（ooverse/ 部分）：
 
@@ -140,7 +140,7 @@ sh /tmp/ooverse-network-migration/ooverse/deploy.sh /upload/ooverse.zip /data01/
 # /data01/esee/nginx/htmlC/esee-pageC
 ~~~
 
-模板本地命令和依赖说明见 network_resource/README.md。Docker/Nginx 流程本次不加入该项目。
+模板本地命令和依赖说明见 ndop-ops-console/README.md。Docker/Nginx 流程本次不加入该项目。
 
 ## 本次迁移验证
 

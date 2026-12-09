@@ -9,12 +9,13 @@ test('package staging keeps source intact and ZIP contains sibling static direct
   fs.mkdirSync(parent, { recursive: true });
   const root = fs.mkdtempSync(path.join(parent, 'package-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const project of ['cost-operation', 'digital-map-cost', 'ioc', 'network_resource']) {
-    const directory = path.join(root, project, 'dist', project);
+  for (const project of ['cost-operation', 'digital-map-cost', 'ioc', 'ndop-ops-console']) {
+    const output = project === 'ndop-ops-console' ? 'network_resource' : project;
+    const directory = path.join(root, project, 'dist', output);
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, 'index.html'), project);
   }
-  const source = path.join(root, 'network_resource/src/main.js');
+  const source = path.join(root, 'ndop-ops-console/src/main.js');
   fs.mkdirSync(path.dirname(source));
   fs.writeFileSync(source, 'source must survive');
   const script = fs.readFileSync(path.join(__dirname, '../build.sh'), 'utf8');

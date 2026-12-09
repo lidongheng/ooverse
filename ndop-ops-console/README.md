@@ -1,16 +1,16 @@
-# network_resource
+# ndop-ops-console
 
 Vue 3.5.11、Vue CLI 5.0.8（Webpack 5）模板，用于接入 ooverse 统一构建发布；暂不包含原项目业务。
 
 ```sh
-npm install --prefix network_resource --include=dev --package-lock=false --no-save
-npm --prefix network_resource run serve
-npm --prefix network_resource run build:sit
-npm --prefix network_resource run build:uat
-npm --prefix network_resource run build
+npm install --prefix ndop-ops-console --include=dev --package-lock=false --no-save
+npm --prefix ndop-ops-console run serve
+npm --prefix ndop-ops-console run build:sit
+npm --prefix ndop-ops-console run build:uat
+npm --prefix ndop-ops-console run build
 ```
 
-构建目录为 `dist/network_resource/`，生产静态资源使用相对地址，路由使用 hash。各构建环境明确设置 NODE_ENV=production。
+源码文件夹为 `ndop-ops-console/`，服务器部署目录仍为 `network_resource/`。构建目录为 `dist/network_resource/`，生产静态资源使用相对地址，路由使用 hash。各构建环境明确设置 NODE_ENV=production。
 
 本地 Express 访问 `/network_resource/`，读取该构建目录；Vue CLI 开发服务器通过 serve 命令输出的地址访问。
 

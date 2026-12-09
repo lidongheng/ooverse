@@ -32,17 +32,17 @@ echo '2. 安装依赖并构建四个前端'
 npm install --prefix cost-operation --include=dev --package-lock=false
 npm install --prefix digital-map-cost --include=dev --package-lock=false
 npm install --prefix ioc --include=dev --package-lock=false
-npm install --prefix network_resource --include=dev --package-lock=false --no-save
+npm install --prefix ndop-ops-console --include=dev --package-lock=false --no-save
 npm --prefix cost-operation run "$BUILD_SCRIPT"
 npm --prefix digital-map-cost run "$BUILD_SCRIPT"
 npm --prefix ioc run "$BUILD_SCRIPT"
-npm --prefix network_resource run "$BUILD_SCRIPT"
+npm --prefix ndop-ops-console run "$BUILD_SCRIPT"
 
 echo '3. 整理前端产物'
-# 打包目录与源码隔离，network_resource/ 始终只存放源码。
+# 打包目录与源码隔离，ndop-ops-console/ 始终只存放源码。
 rm -rf .cloudbuild/package
 mkdir -p .cloudbuild/package/network_resource
-cp -R network_resource/dist/network_resource/. .cloudbuild/package/network_resource/
+cp -R ndop-ops-console/dist/network_resource/. .cloudbuild/package/network_resource/
 if [ ! -f .cloudbuild/package/network_resource/index.html ]; then
   echo '缺少 network_resource/index.html'
   exit 1
