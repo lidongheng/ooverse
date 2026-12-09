@@ -14,7 +14,7 @@ npm --prefix ndop-ops-console run build
 
 本地 Express 访问 `/network_resource/`，读取该构建目录；Vue CLI 开发服务器通过 serve 命令输出的地址访问。
 
-Linux 统一构建入口为 `.cloudbuild/build.sh`。ZIP 内的 `network_resource/` 与 `ooverse/` 同级，部署后分别为 `$ROOT/network_resource/` 与 `$ROOT/ooverse/`。普通环境 URL 为 `/esee-page/network_resource/`，UAT 为 `/esee-pageC/network_resource/`。
+Linux 统一构建入口为 `.cloudbuild/build.sh`。ZIP 内静态文件放在 `ooverse/ndop-ops-console/ndop-ops-console/`，与其他三个前端一起打进 `ooverse/`。部署脚本将该目录移到 `$ROOT/network_resource/`，服务器目录保持不变。普通环境 URL 为 `/esee-page/network_resource/`，UAT 为 `/esee-pageC/network_resource/`。
 
 首次迁移需备份服务器原目录，并使用新发布包内的部署脚本。模板发布会替换目标目录内容，不代表原业务已经迁移。
 

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-test('package staging keeps source intact and ZIP contains sibling static directories', (t) => {
+test('package staging keeps source intact and ZIP contains all four projects under ooverse', (t) => {
   const parent = path.resolve(__dirname, '../package');
   fs.mkdirSync(parent, { recursive: true });
   const root = fs.mkdtempSync(path.join(parent, 'package-test-'));
@@ -32,8 +32,8 @@ test('package staging keeps source intact and ZIP contains sibling static direct
   const listed = spawnSync('python', ['-c', 'import zipfile,json; print(json.dumps(zipfile.ZipFile("ooverse.zip").namelist()))'], { cwd: root, encoding: 'utf8' });
   assert.equal(listed.status, 0, listed.stderr);
   const entries = JSON.parse(listed.stdout);
-  assert.deepEqual([...new Set(entries.map((entry) => entry.split('/')[0]))].sort(), ['network_resource', 'ooverse']);
-  assert.ok(entries.includes('network_resource/index.html'));
+  assert.deepEqual([...new Set(entries.map((entry) => entry.split('/')[0]))].sort(), ['ooverse']);
+  assert.ok(entries.includes('ooverse/ndop-ops-console/ndop-ops-console/index.html'));
   assert.ok(entries.includes('ooverse/cost-operation/cost-operation/index.html'));
   assert.equal(entries.some((entry) => /(?:src|node_modules|package.json)/.test(entry)), false);
 });

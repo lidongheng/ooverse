@@ -43,10 +43,10 @@ npm --prefix ndop-ops-console run "$BUILD_SCRIPT"
 echo '3. 整理前端产物'
 # 打包目录与源码隔离，ndop-ops-console/ 始终只存放源码。
 rm -rf .cloudbuild/package
-mkdir -p .cloudbuild/package/network_resource
-cp -R ndop-ops-console/dist/network_resource/. .cloudbuild/package/network_resource/
-if [ ! -f .cloudbuild/package/network_resource/index.html ]; then
-  echo '缺少 network_resource/index.html'
+mkdir -p .cloudbuild/package/ooverse/ndop-ops-console/ndop-ops-console
+cp -R ndop-ops-console/dist/network_resource/. .cloudbuild/package/ooverse/ndop-ops-console/ndop-ops-console/
+if [ ! -f .cloudbuild/package/ooverse/ndop-ops-console/ndop-ops-console/index.html ]; then
+  echo '缺少 ooverse/ndop-ops-console/ndop-ops-console/index.html'
   exit 1
 fi
 mkdir -p .cloudbuild/package/ooverse/cost-operation/cost-operation
@@ -71,6 +71,6 @@ cp .cloudbuild/node-runtime/node-v22.23.5-linux-x64.tar.xz* .cloudbuild/package/
 
 echo '6. 打包'
 rm -f ooverse.zip
-(cd .cloudbuild/package && zip -r ../../ooverse.zip ooverse network_resource)
+(cd .cloudbuild/package && zip -r ../../ooverse.zip ooverse)
 rm -rf .cloudbuild/node-runtime
 echo '构建完成，请上传 ooverse.zip'

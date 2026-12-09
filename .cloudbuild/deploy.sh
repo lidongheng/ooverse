@@ -61,9 +61,9 @@ unpack_package() {
   rm -rf "$ROOT/.incoming"
   mkdir -p "$ROOT/.incoming"
   unzip -q "$ZIP" -d "$ROOT/.incoming"
-  # 两个发布目录必须完整，缺少模板入口时不能停止仍在运行的旧服务。
-  if [ ! -d "$ROOT/.incoming/ooverse" ] || [ ! -f "$ROOT/.incoming/network_resource/index.html" ]; then
-    echo '发布包必须包含 ooverse/ 和 network_resource/index.html'
+  # 校验包内模板入口，缺失时不能停止仍在运行的旧服务。
+  if [ ! -d "$ROOT/.incoming/ooverse" ] || [ ! -f "$ROOT/.incoming/ooverse/ndop-ops-console/ndop-ops-console/index.html" ]; then
+    echo '发布包必须包含 ooverse/ndop-ops-console/ndop-ops-console/index.html'
     exit 1
   fi
   "$NODE" "$ROOT/.incoming/ooverse/web-server/src/server.js" \
@@ -81,9 +81,10 @@ replace_package() {
   echo '3. 替换应用，日志和运行目录不删除'
   rm -rf "$ROOT/ooverse"
   mv "$ROOT/.incoming/ooverse" "$ROOT/ooverse"
-  # 完整替换同级静态目录，清除上个版本遗留的资源。
+  # 包内与其他项目同层，部署时移到原有 network_resource 目录并清除旧资源。
   rm -rf "$ROOT/network_resource"
-  mv "$ROOT/.incoming/network_resource" "$ROOT/network_resource"
+  mv "$ROOT/ooverse/ndop-ops-console/ndop-ops-console" "$ROOT/network_resource"
+  rmdir "$ROOT/ooverse/ndop-ops-console"
   rmdir "$ROOT/.incoming"
   mkdir -p "$ROOT/supervisor"
   cp "$ROOT/ooverse/service.sh" "$ROOT/supervisor/service.sh"

@@ -36,7 +36,7 @@
 
 目录首页使用 `index.html`，子路径直接对应目录内文件。例如 `/esee-page/network_resource/assets/app.js` 对应其他环境外部目录中的 `assets/app.js`。
 
-network_resource 源码位于本仓库 ndop-ops-console/，当前为 Vue 3.5 模板。统一构建和发布后，静态产物仍位于 ooverse 同级。部署脚本在停止旧服务前检查 network_resource/index.html；Express 的启动与 /readyz 入口检查仍仅针对 projects 中的三个项目。静态请求缺少文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
+network_resource 源码位于本仓库 ndop-ops-console/，当前为 Vue 3.5 模板。统一构建和发布后，静态产物仍位于 ooverse 同级。部署脚本在停止旧服务前检查包内 ooverse/ndop-ops-console/ndop-ops-console/index.html，部署时将该目录移至原有 network_resource/；Express 的启动与 /readyz 入口检查仍仅针对 projects 中的三个项目。静态请求缺少文件时返回 404，不提供 SPA 页面兜底、目录列表或隐藏文件访问。
 
 本地先构建 ndop-ops-console，再通过 `/network_resource/` 访问 `ndop-ops-console/dist/network_resource/`。
 
@@ -126,4 +126,4 @@ npm test
 - .cloudbuild/split.ps1：离线 Node.js 安装包切片工具。
 - .cloudbuild/build_pnpm.sh：旧版构建备份，包含已删除的 operation-map，只供查阅，不用于新构建。
 
-迁移首次发布须备份原 network_resource 目录，并使用新 ZIP 解压出的 ooverse/deploy.sh；旧版部署脚本不会安装新增的同级目录。模板发布将替换现有静态内容，不代表原业务已迁移。详细命令见 .cloudbuild/README.md。
+迁移首次发布须备份原 network_resource 目录，并使用新 ZIP 解压出的 ooverse/deploy.sh；旧版部署脚本不支持包内 ndop-ops-console 的新位置。模板发布将替换现有静态内容，不代表原业务已迁移。详细命令见 .cloudbuild/README.md。

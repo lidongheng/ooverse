@@ -30,9 +30,9 @@ for (const environment of ['html/esee-page', 'htmlC/esee-pageC']) {
       write(root, 'supervisor/service.sh', service);
       write(packageRoot, 'ooverse/new.txt', 'new app');
       write(packageRoot, 'ooverse/service.sh', service);
-      write(packageRoot, 'network_resource/static/app.js', 'new resource');
+      write(packageRoot, 'ooverse/ndop-ops-console/ndop-ops-console/static/app.js', 'new resource');
       if (valid) {
-        write(packageRoot, 'network_resource/index.html', '<html>new</html>');
+        write(packageRoot, 'ooverse/ndop-ops-console/ndop-ops-console/index.html', '<html>new</html>');
       }
       const zip = path.join(temp, 'release.zip');
       const archive = spawnSync('python', ['-c', 'import pathlib,sys,zipfile\np=pathlib.Path(sys.argv[1])\nwith zipfile.ZipFile(sys.argv[2], "w") as z:\n for f in p.rglob("*"):\n  if f.is_file(): z.write(f,f.relative_to(p).as_posix())', packageRoot, zip], { encoding: 'utf8' });
@@ -50,6 +50,7 @@ for (const environment of ['html/esee-page', 'htmlC/esee-pageC']) {
         assert.equal(fs.existsSync(path.join(root, 'network_resource/old.js')), false);
         assert.equal(fs.existsSync(path.join(root, 'network_resource/static/app.js')), true);
         assert.equal(fs.existsSync(path.join(root, '.incoming')), false);
+        assert.equal(fs.existsSync(path.join(root, 'ooverse/ndop-ops-console')), false);
       } else {
         assert.match(result.stdout, /发布包必须包含/);
         assert.equal(fs.existsSync(path.join(root, 'events')), false);

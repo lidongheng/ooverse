@@ -39,7 +39,7 @@ build.sh 按 6 个步骤顺序执行。分片合并和 SHA-256 生成由 merge-n
 
 缺少分片、分片为空或合并后的 XZ 归档损坏时构建会失败，不会下载或伪造 Node 安装包。完整 ooverse.zip 手工上传，不分片。
 
-打包临时目录为 .cloudbuild/package/，与 ndop-ops-console 源码隔离，不再使用仓库根目录 ooverse/ 整理 Express 产物。ZIP 顶层同时包含 ooverse/ 和 network_resource/；network_resource/ 仅包含构建后的静态文件。
+打包临时目录为 .cloudbuild/package/，与 ndop-ops-console 源码隔离，不再使用仓库根目录 ooverse/ 整理 Express 产物。ZIP 顶层只有 ooverse/。ndop-ops-console 与其他三个前端一样放在 ooverse/ 内，静态入口为 ooverse/ndop-ops-console/ndop-ops-console/index.html。
 
 产物结构（ooverse/ 部分）：
 
@@ -48,6 +48,7 @@ ooverse/
 ├── cost-operation/cost-operation/
 ├── digital-map-cost/digital-map-cost/
 ├── ioc/ioc/
+├── ndop-ops-console/ndop-ops-console/
 ├── web-server/
 │   ├── package.json
 │   ├── src/
@@ -62,7 +63,7 @@ ooverse/
 └── deploy.sh
 ~~~
 
-同级的 network_resource/ 包含 index.html 与 static/。
+包内 ndop-ops-console/ndop-ops-console/ 包含 index.html 与 static/。部署脚本将它移至部署根目录下原有的 network_resource/，服务器目录和 URL 保持不变。
 
 ### 宿主机首次安装 Node
 
@@ -77,7 +78,7 @@ sh /tmp/ooverse-node-install/ooverse/runtime/install-node.sh
 
 ### 部署
 
-首次迁移须备份服务器原 network_resource/。模板会替换其中现有文件，不能视为真实业务迁移。首次迁移必须使用新 ZIP 内的 deploy.sh，旧版部署脚本只处理 ooverse/。
+首次迁移须备份服务器原 network_resource/。模板会替换其中现有文件，不能视为真实业务迁移。首次使用此包结构必须运行新 ZIP 内的 deploy.sh；旧版脚本不支持包内 ndop-ops-console 的新位置。
 
 首次发布时，先把 zip 解压到临时目录，再以 smartit 身份运行其中的部署脚本。第一个参数是 zip 路径，第二个参数是固定部署根目录：
 
@@ -95,7 +96,7 @@ sh /var/www/htmlC/esee-pageC/ooverse/deploy.sh /upload/ooverse.zip /var/www/html
 
 生产网关使用 /esee-page，UAT 使用 /esee-pageC；都转发到 8165。应用固定放在部署根目录下的 ooverse/，没有版本目录。日志、PID、锁和守护脚本放在部署根目录的独立目录中。
 
-部署按顺序执行：解压到 .incoming/、校验新包及 network_resource/index.html（缺少时退出，旧服务不停止）、停止旧服务、分别完整替换 ooverse/ 与 network_resource/、启动并等待 /readyz。脚本不做事务或自动回滚；替换后启动失败时，查看日志，修正问题后人工重新部署。
+部署按顺序执行：解压到 .incoming/、校验新包及 ooverse/ndop-ops-console/ndop-ops-console/index.html（缺少时退出，旧服务不停止）、停止旧服务、分别完整替换 ooverse/ 与 network_resource/、启动并等待 /readyz。脚本不做事务或自动回滚；替换后启动失败时，查看日志，修正问题后人工重新部署。
 
 首次从旧 PM2 服务迁移时，先按旧方式人工停止 PM2。新入口不会调用 PM2；如果旧服务继续占用 8165，新服务拒绝启动。
 
