@@ -8,15 +8,20 @@ build.sh 按步骤直接执行；其他当前脚本使用函数组织逻辑，�
 
 构建机使用 Linux x64、Node.js 22.23.5 和 npm。它构建 cost-operation、digital-map-cost、ioc、ndop-ops-console，并将 web-server 和生产依赖放入完整的 ooverse.zip。宿主机不执行 npm install。
 
-### Node.js 离线包切片
+### Node.js 离线包分片
 
-构建和服务都要求 Node.js 22.23.5。代码仓库单文件限制小于 1 MB，因此先用 Windows PowerShell 将官方 Node.js Linux x64 安装包切成 900 KiB 分片：
+假设官方 Node.js 22.23.5 Linux x64 安装包已经分成 34 片，并与 build.sh 一起放在 .cloudbuild/ 下：
 
-~~~powershell
-.\.cloudbuild\split.ps1 -FilePath 'D:\downloads\node-v22.23.5-linux-x64.tar.xz' -OutputDirectory '.\.cloudbuild\offline-node'
+~~~text
+.cloudbuild/
+├── build.sh
+├── merge-node.cjs
+├── node-v22.23.5-linux-x64.tar.xz.part000
+├── ...
+└── node-v22.23.5-linux-x64.tar.xz.part033
 ~~~
 
-分片及 JSON 清单进入仓库，完整 tar.xz 不进入仓库。输出目录必须为空。当前没有实际 Node 安装包或分片；获得官方文件后再执行此步骤。
+不需要 offline-node/ 目录或 manifest，也不在构建阶段重新切片。现有 split.ps1 的六位编号格式不适用于本入口。
 
 ### 构建
 
@@ -28,11 +33,11 @@ PROFILE=uat sh .cloudbuild/build.sh
 PROFILE=prod sh .cloudbuild/build.sh
 ~~~
 
-PROFILE 分别对应四个前端项目的 build:sit、build:uat 和 build。脚本会检查 Linux x64 和 Node.js v22.23.5，逐片校验文件名、长度与 SHA-256，重组 tar.xz 并校验完整包，再构建四个前端、安装 web-server 的生产依赖，最后生成 ooverse.zip。构建过程不会启动服务。
+PROFILE 分别对应四个前端项目的 build:sit、build:uat 和 build。脚本会检查 Linux x64 和 Node.js v22.23.5，按 part000～part033 顺序合并 tar.xz，并使用 xz -t 检查归档完整性，再构建四个前端、安装 web-server 的生产依赖，最后生成 ooverse.zip。构建过程不会启动服务。
 
-build.sh 按 6 个步骤顺序执行。分片合并和哈希校验由 merge-node.cjs 完成，临时完整包写入 node-runtime/，该目录不会进入 Git；成功打包后删除。脚本中的 set -e 表示遇到错误立即停止。
+build.sh 按 6 个步骤顺序执行。分片合并和 SHA-256 生成由 merge-node.cjs 完成，临时完整包写入 node-runtime/，该目录不会进入 Git；成功打包后删除。脚本中的 set -e 表示遇到错误立即停止。
 
-缺少分片或分片损坏时构建会失败，不会下载或伪造 Node 安装包。完整 ooverse.zip 手工上传，不分片。
+缺少分片、分片为空或合并后的 XZ 归档损坏时构建会失败，不会下载或伪造 Node 安装包。完整 ooverse.zip 手工上传，不分片。
 
 打包临时目录为 .cloudbuild/package/，与 ndop-ops-console 源码隔离，不再使用仓库根目录 ooverse/ 整理 Express 产物。ZIP 顶层同时包含 ooverse/ 和 network_resource/；network_resource/ 仅包含构建后的静态文件。
 
@@ -52,7 +57,6 @@ ooverse/
 ├── runtime/
 │   ├── install-node.sh
 │   ├── node-v22.23.5-linux-x64.tar.xz
-│   ├── node-v22.23.5-linux-x64.tar.xz.manifest.json
 │   └── node-v22.23.5-linux-x64.tar.xz.sha256
 ├── service.sh
 └── deploy.sh
@@ -149,3 +153,5 @@ sh /tmp/ooverse-network-migration/ooverse/deploy.sh /upload/ooverse.zip /data01/
 web-server 的 10 项回归测试和新增 7 项测试通过。新增测试包括两个环境的发布成功与缺少入口场景、打包目录及 ZIP 结构、两个环境下的真实模板静态资源和日志路径。pnpm 锁文件保留原有项目的全部依赖记录，新增模板的依赖声明及引用已核对。
 
 发布测试执行真实 Shell 发布函数，但使用模拟的 Node 校验和服务管理脚本；打包测试使用静态夹具，并以 Python ZIP 替代 Windows Git Bash 缺少的 zip 命令。它们不等同于完整 Linux 发布验证。当前仓库缺少 Linux Node 离线包分片，因此尚未生成、验收包含离线运行时的完整发布包，也未执行服务器部署及 smartit 权限、flock、守护进程验证。
+
+分片合并回归：`node --test .cloudbuild/test/merge-node.test.cjs`。生成的 .sha256 用于宿主机检查传输一致性，不代表与官方原始哈希进行了比较。当前本地没有真实的 34 个分片，合并测试使用临时夹具，未验证真实 Node 安装包。

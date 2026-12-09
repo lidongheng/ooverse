@@ -26,7 +26,9 @@ if [ "$(uname -sm)" != 'Linux x86_64' ] || [ "$(node --version)" != 'v22.23.5' ]
 fi
 
 echo '1. 合并并校验 Node 离线安装包'
+# 分片预先放在本脚本同目录，固定为 part000～part033，不依赖 manifest。
 node .cloudbuild/merge-node.cjs
+xz -t .cloudbuild/node-runtime/node-v22.23.5-linux-x64.tar.xz
 
 echo '2. 安装依赖并构建四个前端'
 npm install --prefix cost-operation --include=dev --package-lock=false
@@ -65,7 +67,6 @@ echo '5. 放入部署脚本和 Node 离线安装包'
 mkdir -p .cloudbuild/package/ooverse/runtime
 cp .cloudbuild/deploy.sh .cloudbuild/service.sh .cloudbuild/package/ooverse/
 cp .cloudbuild/install-node.sh .cloudbuild/package/ooverse/runtime/
-cp .cloudbuild/offline-node/node-v22.23.5-linux-x64.tar.xz.manifest.json .cloudbuild/package/ooverse/runtime/
 cp .cloudbuild/node-runtime/node-v22.23.5-linux-x64.tar.xz* .cloudbuild/package/ooverse/runtime/
 
 echo '6. 打包'

@@ -42,19 +42,13 @@ network_resource 源码位于本仓库 ndop-ops-console/，当前为 Vue 3.5 模
 
 ## 构建、安装和部署
 
-构建需要 Linux x64、Node.js v22.23.5、npm、zip、tar、xz 和 sha256sum。首次使用时，先把官方 Node.js v22.23.5 Linux x64 文件命名为 node-v22.23.5-linux-x64.tar.xz，在 Windows PowerShell 中切片：
-
-~~~powershell
-.\.cloudbuild\split.ps1 -FilePath 'D:\downloads\node-v22.23.5-linux-x64.tar.xz' -OutputDirectory '.\.cloudbuild\offline-node'
-~~~
-
-分片每个为 900 KiB，并带有原包和分片的 SHA-256 清单。提交分片和清单后，在 Linux x64 构建机运行：
+构建需要 Linux x64、Node.js v22.23.5、npm、zip、tar、xz 和 sha256sum。预先将 node-v22.23.5-linux-x64.tar.xz.part000～part033 共 34 个分片放在 .cloudbuild/ 下，与 build.sh 同目录；不需要 manifest。在 Linux x64 构建机运行：
 
 ~~~sh
 PROFILE=prod sh .cloudbuild/build.sh
 ~~~
 
-PROFILE 支持 sit、uat、prod，分别选择 build:sit、build:uat、build。构建会校验分片、重组 Node.js 归档、构建四个前端、安装 web-server 生产依赖，并生成完整的 ooverse.zip。完整 zip 手工上传，不需要再次分片。
+PROFILE 支持 sit、uat、prod，分别选择 build:sit、build:uat、build。构建会按编号合并分片，用 xz -t 检查归档完整性，并生成供安装时检查传输一致性的 SHA-256 文件、构建四个前端、安装 web-server 生产依赖，并生成完整的 ooverse.zip。完整 zip 手工上传，不需要再次分片。
 
 目前仓库没有 Node.js 离线包或分片；拿到实际安装包并生成分片之前，主构建脚本会明确失败，不会下载或制作替代包。
 
