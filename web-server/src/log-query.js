@@ -11,37 +11,74 @@ function badQuery() {
   return error;
 }
 
-function parseQuery(query) {
+function validateQueryKeys(query) {
   for (const [key, value] of Object.entries(query)) {
     if (!['date', 'category', 'level', 'keyword', 'cursor'].includes(key) || typeof value !== 'string') {
       throw badQuery();
     }
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(query.date)
-    || !Number.isFinite(Date.parse(`${query.date}T00:00:00Z`))
-    || new Date(`${query.date}T00:00:00Z`).toISOString().slice(0, 10) !== query.date
-    || !categories.includes(query.category)
-    || (query.level !== undefined && !levels.includes(query.level))
-    || (query.keyword !== undefined && query.keyword.length > 200)) {
+}
+
+function validateDate(date) {
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date)
+    && Number.isFinite(Date.parse(`${date}T00:00:00Z`))
+    && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+  if (!valid) {
     throw badQuery();
   }
-  let cursor;
+}
+
+function validateQueryOptions(query) {
+  if (!categories.includes(query.category)) {
+    throw badQuery();
+  }
+  if (query.level !== undefined && !levels.includes(query.level)) {
+    throw badQuery();
+  }
+  if (query.keyword !== undefined && query.keyword.length > 200) {
+    throw badQuery();
+  }
+}
+
+function parseCursor(rawCursor) {
+  if (rawCursor === undefined) {
+    return undefined;
+  }
+  if (rawCursor.length > 1024) {
+    throw badQuery();
+  }
+  try {
+    return JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'));
+  } catch {
+    throw badQuery();
+  }
+}
+
+function validateCursor(cursor, query) {
+  if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)) {
+    throw badQuery();
+  }
+  const matchesQuery = cursor.date === query.date
+    && cursor.category === query.category
+    && cursor.level === query.level
+    && cursor.keyword === query.keyword;
+  const validFile = typeof cursor.file === 'string'
+    && logFilename.test(cursor.file)
+    && cursor.file.startsWith(`${query.category}.${query.date}`);
+  const validIdentity = typeof cursor.identity === 'string' && cursor.identity.length <= 100;
+  const validOffset = Number.isSafeInteger(cursor.offset) && cursor.offset >= 0;
+  if (!matchesQuery || !validFile || !validIdentity || !validOffset) {
+    throw badQuery();
+  }
+}
+
+function parseQuery(query) {
+  validateQueryKeys(query);
+  validateDate(query.date);
+  validateQueryOptions(query);
+  const cursor = parseCursor(query.cursor);
   if (query.cursor !== undefined) {
-    try {
-      if (query.cursor.length > 1024) {
-        throw badQuery();
-      }
-      cursor = JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8'));
-      if (cursor.date !== query.date || cursor.category !== query.category || cursor.level !== query.level
-        || cursor.keyword !== query.keyword || !logFilename.test(cursor.file)
-        || !cursor.file.startsWith(`${query.category}.${query.date}`)
-        || typeof cursor.identity !== 'string' || cursor.identity.length > 100
-        || !Number.isSafeInteger(cursor.offset) || cursor.offset < 0) {
-        throw badQuery();
-      }
-    } catch {
-      throw badQuery();
-    }
+    validateCursor(cursor, query);
   }
   return { ...query, cursor };
 }
@@ -90,21 +127,22 @@ export async function* reverseLines(filename, end, identity) {
   }
 }
 
-export async function queryLogs(directory, rawQuery) {
-  const query = parseQuery(rawQuery);
-  const prefix = `${query.category}.${query.date}`;
-  const files = (await readdir(directory)).filter((name) => logFilename.test(name) && name.startsWith(prefix));
+function sequenceForFile(name, prefix) {
+  const suffix = name.slice(prefix.length);
+  if (suffix === '.log') {
+    return 0;
+  }
+  return Number(suffix.split('.')[1]);
+}
+
+async function findLogFiles(directory, prefix) {
+  const names = (await readdir(directory)).filter((name) => logFilename.test(name) && name.startsWith(prefix));
   // 当前文件最新，滚动序号越小越新；不依赖相同精度的文件修改时间。
-  files.sort((a, b) => {
-    const sequence = (name) => {
-      const suffix = name.slice(prefix.length);
-      if (suffix === '.log') {
-        return 0;
-      }
-      return Number(suffix.split('.')[1]);
-    };
-    return sequence(a) - sequence(b);
-  });
+  names.sort((a, b) => sequenceForFile(a, prefix) - sequenceForFile(b, prefix));
+  return names;
+}
+
+async function identifyFiles(directory, files) {
   const identities = new Map();
   for (const file of files) {
     try {
@@ -116,18 +154,62 @@ export async function queryLogs(directory, rawQuery) {
       }
     }
   }
-  if (query.cursor) {
-    // 滚动会改名，通过文件身份定位原文件，避免翻页重复或跳过记录。
-    query.cursor.file = files.find((file) => identities.get(file) === query.cursor.identity);
+  return identities;
+}
+
+function resolveCursorFile(query, files, identities) {
+  if (!query.cursor) {
+    return;
   }
-  if (query.cursor && !query.cursor.file) {
+  // 滚动会改名，通过文件身份定位原文件，避免翻页重复或跳过记录。
+  query.cursor.file = files.find((file) => identities.get(file) === query.cursor.identity);
+  if (!query.cursor.file) {
     const error = new Error('Log cursor expired; refresh the query');
     error.status = 409;
     throw error;
   }
-  const items = [];
+}
+
+function makeCursor(query, file, offset, identity) {
+  return Buffer.from(JSON.stringify({
+    date: query.date,
+    category: query.category,
+    level: query.level,
+    keyword: query.keyword,
+    file,
+    offset,
+    identity
+  })).toString('base64url');
+}
+
+async function collectFilePage(directory, file, end, identity, query, page) {
+  for await (const { line, offset } of reverseLines(path.join(directory, file), end, identity)) {
+    page.scanned += Buffer.byteLength(line);
+    let record;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      record = null;
+    }
+    if (record && (!query.level || record.level === query.level) && (!query.keyword || line.includes(query.keyword))) {
+      page.items.push(record);
+    }
+    // 限制单次扫描量；无匹配记录时也可通过游标继续搜索。
+    if (page.items.length === 100 || page.scanned >= 8 * 1024 * 1024) {
+      return makeCursor(query, file, offset, identity);
+    }
+  }
+  return null;
+}
+
+export async function queryLogs(directory, rawQuery) {
+  const query = parseQuery(rawQuery);
+  const prefix = `${query.category}.${query.date}`;
+  const files = await findLogFiles(directory, prefix);
+  const identities = await identifyFiles(directory, files);
+  resolveCursorFile(query, files, identities);
+  const page = { items: [], scanned: 0 };
   let started = !query.cursor;
-  let scanned = 0;
   for (const file of files) {
     if (!identities.has(file)) {
       continue;
@@ -136,30 +218,11 @@ export async function queryLogs(directory, rawQuery) {
       continue;
     }
     started = true;
-    let end;
-    if (query.cursor && file === query.cursor.file) {
-      end = query.cursor.offset;
-    }
-    for await (const { line, offset } of reverseLines(path.join(directory, file), end, identities.get(file))) {
-      scanned += Buffer.byteLength(line);
-      let record;
-      try {
-        record = JSON.parse(line);
-      } catch {
-        record = null;
-      }
-      if (record && (!query.level || record.level === query.level) && (!query.keyword || line.includes(query.keyword))) {
-        items.push(record);
-      }
-      // 限制单次扫描量；无匹配记录时也可通过游标继续搜索。
-      if (items.length === 100 || scanned >= 8 * 1024 * 1024) {
-        const cursor = Buffer.from(JSON.stringify({
-          date: query.date, category: query.category, level: query.level,
-          keyword: query.keyword, file, offset, identity: identities.get(file)
-        })).toString('base64url');
-        return { items, nextCursor: cursor };
-      }
+    const end = query.cursor && file === query.cursor.file ? query.cursor.offset : undefined;
+    const nextCursor = await collectFilePage(directory, file, end, identities.get(file), query, page);
+    if (nextCursor) {
+      return { items: page.items, nextCursor };
     }
   }
-  return { items, nextCursor: null };
+  return { items: page.items, nextCursor: null };
 }
